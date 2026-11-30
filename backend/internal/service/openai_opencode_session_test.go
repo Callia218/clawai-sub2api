@@ -223,7 +223,7 @@ func TestApplyOpenCodeSessionHeaderUsesRememberedInboundBodyAfterConversion(t *t
 func TestRememberOpenCodeInboundBodyRetainsOnlySessionHint(t *testing.T) {
 	account := &Account{Platform: PlatformOpenCodeGo, Type: AccountTypeAPIKey}
 	c := newOpenCodeSessionTestContext(t, "")
-	body := []byte(`{"model":"gpt-5","prompt_cache_key":"conversation-42","input":"` + strings.Repeat("x", 2<<20) + `"}`)
+	body := []byte(`{"model":"gpt-5","prompt_cache_key":"demo","input":"` + strings.Repeat("x", 2<<20) + `"}`)
 	rememberOpenCodeInboundBody(c, body)
 
 	remembered := openCodeInboundBodies(c)
@@ -231,7 +231,7 @@ func TestRememberOpenCodeInboundBodyRetainsOnlySessionHint(t *testing.T) {
 	require.Less(t, len(remembered[0]), 256, "conversation correlation only retains the session hint")
 	headers := make(http.Header)
 	applyOpenCodeSessionHeader(c, account, "https://opencode.ai/zen/go/v1/messages", headers, []byte(`{"messages":[]}`))
-	require.Equal(t, "conversation-42", headers.Get(openCodeSessionHeader))
+	require.Equal(t, "demo", headers.Get(openCodeSessionHeader))
 }
 
 func TestRememberOpenCodeInboundBodyPreservesSessionFallback(t *testing.T) {
