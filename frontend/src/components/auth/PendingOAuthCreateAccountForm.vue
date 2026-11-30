@@ -40,8 +40,8 @@
         @error="onTurnstileError"
       />
     </div>
-    <label v-if="emailVerifyEnabled" class="input-label" :for="`${testIdPrefix}-account-verify-code`">{{ t('auth.verificationCode') }}</label>
-    <div v-if="emailVerifyEnabled" class="pending-code-row">
+    <label class="input-label" :for="`${testIdPrefix}-account-verify-code`">{{ t('auth.verificationCode') }}</label>
+    <div class="pending-code-row">
       <input
         v-model="verifyCode"
         :id="`${testIdPrefix}-account-verify-code`"
@@ -70,10 +70,10 @@
         }}
       </button>
     </div>
-    <p v-if="emailVerifyEnabled && sendCodeSuccess" class="pending-code-success" role="status">
+    <p v-if="sendCodeSuccess" class="pending-code-success" role="status">
       {{ t('auth.codeSentSuccess') }}
     </p>
-    <p v-else-if="emailVerifyEnabled" class="pending-help">
+    <p v-else class="pending-help">
       {{ t('auth.verificationCodeHint') }}
     </p>
     <label v-if="invitationCodeEnabled" class="input-label" :for="`${testIdPrefix}-account-invitation`">{{ t('auth.invitationCodeLabel') }}</label>
@@ -149,7 +149,6 @@ const sendCodeError = ref('')
 const sendCodeSuccess = ref(false)
 const countdown = ref(0)
 const invitationCodeEnabled = ref(false)
-const emailVerifyEnabled = ref(true)
 const turnstileEnabled = ref(false)
 const turnstileSiteKey = ref('')
 const tencentCaptchaEnabled = ref(false)
@@ -335,7 +334,7 @@ async function handleSubmit() {
   emit('submit', {
     email: trimmedEmail,
     password: password.value,
-    verifyCode: emailVerifyEnabled.value ? verifyCode.value.trim() : '',
+    verifyCode: verifyCode.value.trim(),
     ...((turnstileEnabled.value || aliyunCaptchaEnabled.value) && turnstileToken.value
       ? { turnstileToken: turnstileToken.value }
       : {}),
@@ -361,7 +360,6 @@ onMounted(async () => {
   try {
     const settings = await getPublicSettings()
     invitationCodeEnabled.value = settings.invitation_code_enabled === true
-    emailVerifyEnabled.value = settings.email_verify_enabled !== false
     turnstileEnabled.value = settings.turnstile_enabled === true
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
@@ -373,7 +371,6 @@ onMounted(async () => {
     aliyunCaptchaRegion.value = settings.aliyun_captcha_region || 'cn'
   } catch {
     invitationCodeEnabled.value = false
-    emailVerifyEnabled.value = true
     turnstileEnabled.value = false
     turnstileSiteKey.value = ''
     tencentCaptchaEnabled.value = false

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useTemplateRef, nextTick, type CSSProperties } from 'vue'
-import { getFloatingPanelPosition } from '@/utils/floatingPanel'
+import { getTooltipPosition } from '@/utils/floatingPanel'
 import { getPopoverLayer } from '@/utils/overlayLayer'
 
 const props = withDefaults(defineProps<{
@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
 const show = ref(false)
 const triggerRef = useTemplateRef<HTMLElement>('trigger')
 const tooltipRef = useTemplateRef<HTMLElement>('tooltip')
+const contentRef = useTemplateRef<HTMLElement>('contentBox')
 const tooltipStyle = ref<CSSProperties>({ top: '0px', left: '0px' })
 const openAbove = ref(true)
 const arrowLeft = ref('50%')
@@ -82,25 +83,22 @@ function onViewportChange() {
 
 function updatePosition() {
   const el = triggerRef.value
-  if (!el) return
+  const tip = tooltipRef.value
+  if (!el || !tip) return
   const rect = el.getBoundingClientRect()
-  const width = Math.min(tooltipRef.value?.offsetWidth || 256, window.innerWidth - 16)
-  const height = tooltipRef.value?.offsetHeight || 100
-  const position = getFloatingPanelPosition(rect, window.innerWidth, window.innerHeight, {
-    viewportPadding: 8, gap: 8, maxWidth: width,
-    maxHeightRatio: 1, mobileBreakpoint: 0, minComfortableHeight: height,
-  })
-  // Tooltips prefer above, but flip below when the top edge would clip them.
-  openAbove.value = rect.top >= height + 16 || position.bottom !== null
-  const left = Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8))
+  const bounds = tip.getBoundingClientRect()
+  const width = bounds.width
+  const maxHeight = Math.max(0, rect.top - 16, window.innerHeight - rect.bottom - 16)
+  const height = Math.min(Math.max(bounds.height, contentRef.value?.scrollHeight ?? 0), maxHeight)
+  const { left, top } = getTooltipPosition(
+    rect,
+    { width, height },
+    document.documentElement.clientWidth || window.innerWidth,
+    window.innerHeight
+  )
+  openAbove.value = top < rect.bottom
   arrowLeft.value = `${Math.max(12, Math.min(width - 12, rect.left + rect.width / 2 - left))}px`
-  tooltipStyle.value = {
-    ...(openAbove.value ? { bottom: `${window.innerHeight - rect.top + 8}px` } : { top: `${rect.bottom + 8}px` }),
-    left: `${left}px`,
-    maxWidth: 'calc(100vw - 16px)',
-    maxHeight: `${Math.max(0, openAbove.value ? rect.top - 16 : window.innerHeight - rect.bottom - 16)}px`,
-    zIndex: getPopoverLayer(el),
-  }
+  tooltipStyle.value = { top: `${top}px`, left: `${left}px`, maxHeight: `${maxHeight}px`, zIndex: getPopoverLayer(el) }
 }
 
 onMounted(() => {
@@ -145,13 +143,13 @@ onBeforeUnmount(() => {
 
     <!-- Teleport to body to escape modal overflow clipping -->
     <Teleport to="body">
-      <!-- before: 伪元素向下延伸一段透明区域，盖住提示框与触发图标之间的空隙，让指针能连续移入提示框。 -->
+      <!-- before: 伪元素朝触发图标延伸一段透明区域，盖住提示框与图标之间的空隙，让指针能连续移入提示框。 -->
       <div
         ref="tooltip"
         v-show="show"
         role="tooltip"
         :class="[
-          'fixed rounded-lg bg-gray-900 text-xs leading-relaxed text-white shadow-xl ring-1 ring-white/10 selection:bg-primary-200 selection:text-gray-900 before:absolute before:inset-x-0 before:h-3 dark:bg-gray-800 dark:selection:bg-primary-200 dark:selection:text-gray-900',
+          'fixed max-w-[calc(100%-1rem)] rounded-lg bg-gray-900 text-xs leading-relaxed text-white shadow-xl ring-1 ring-white/10 selection:bg-primary-200 selection:text-gray-900 before:absolute before:inset-x-0 before:h-3 dark:bg-gray-800 dark:selection:bg-primary-200 dark:selection:text-gray-900',
           openAbove ? 'before:top-full' : 'before:bottom-full',
           props.widthClass,
         ]"
@@ -169,7 +167,7 @@ onBeforeUnmount(() => {
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
-        <div class="max-h-[inherit] overflow-y-auto break-words p-3"><slot>{{ content }}</slot></div>
+        <div ref="contentBox" class="max-h-[inherit] overflow-y-auto break-words p-3"><slot>{{ content }}</slot></div>
         <div class="absolute h-2 w-2 -translate-x-1/2 rotate-45 bg-gray-900 dark:bg-gray-800" :class="openAbove ? '-bottom-1' : '-top-1'" :style="{ left: arrowLeft }"></div>
       </div>
     </Teleport>
