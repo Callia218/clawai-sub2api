@@ -19,6 +19,18 @@
 
     <!-- ---------------------------------------------------------- 右 -->
     <div class="topbar__trail">
+      <button
+        v-if="user"
+        type="button"
+        class="topbar__cmd-btn"
+        :aria-label="t('common.search')"
+        @click="openPalette"
+      >
+        <Icon name="search" size="sm" />
+        <span class="topbar__cmd-text">{{ t('common.search') }}</span>
+        <kbd class="topbar__cmd-kbd">⌘K</kbd>
+      </button>
+
       <AnnouncementBell v-if="user" />
 
       <a
@@ -67,8 +79,52 @@
             <span>{{ balanceTotalText }}</span>
             <b class="ui-num">{{ formatHeaderMoney(totalBalance) }}</b>
           </div>
+          <div class="topbar__pop-actions">
+            <RouterLink to="/usage" class="topbar__pop-link">{{ t('nav.usage') }}</RouterLink>
+            <RouterLink v-if="paymentEnabled" to="/purchase" class="topbar__pop-link topbar__pop-link--accent">
+              {{ t('nav.recharge') }}
+            </RouterLink>
+          </div>
         </div>
       </div>
+
+      <!-- ⌘K 快捷跳转面板 -->
+      <Teleport to="body">
+        <Transition name="topbar-pop">
+          <div v-if="paletteOpen" class="cmd-root" role="dialog" aria-modal="true" :aria-label="t('common.search')">
+            <div class="cmd-scrim" @click="closePalette" />
+            <div class="cmd-panel">
+              <div class="cmd-search">
+                <Icon name="search" size="sm" class="cmd-search__icon" />
+                <input
+                  ref="paletteInputRef"
+                  v-model="paletteQuery"
+                  type="text"
+                  class="cmd-search__input"
+                  :placeholder="t('common.search')"
+                  @keydown="onPaletteKeydown"
+                />
+                <kbd class="cmd-search__esc" @click="closePalette">ESC</kbd>
+              </div>
+              <div class="cmd-list ui-scroll">
+                <button
+                  v-for="(item, idx) in filteredCommands"
+                  :key="item.path"
+                  type="button"
+                  class="cmd-item"
+                  :class="{ 'is-selected': idx === paletteIndex }"
+                  @mouseenter="paletteIndex = idx"
+                  @click="runCommand(item.path)"
+                >
+                  <span class="cmd-item__title">{{ item.label }}</span>
+                  <span class="cmd-item__section">{{ item.sectionTitle }}</span>
+                </button>
+                <p v-if="filteredCommands.length === 0" class="cmd-empty">{{ t('empty.noData') }}</p>
+              </div>
+            </div>
+          </div>
+        </Transition>
+      </Teleport>
 
       <!-- 用户菜单 -->
       <div v-if="user" ref="dropdownRef" class="topbar__user">
@@ -157,7 +213,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore, useOnboardingStore } from '@/stores'
@@ -170,6 +226,7 @@ import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveRouteMetaKeys } from '@/router/title'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
+import { useShellNav } from './useShellNav'
 
 const router = useRouter()
 const route = useRoute()
@@ -228,6 +285,85 @@ const displayName = computed(() => {
 const subscriptionFeatureEnabled = computed(() =>
   isFeatureFlagEnabled(FeatureFlags.subscription)
 )
+const paymentEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.payment))
+
+// ⌘K 快捷跳转
+const { sections: navSections } = useShellNav()
+const paletteOpen = ref(false)
+const paletteQuery = ref('')
+const paletteIndex = ref(0)
+const paletteInputRef = ref<HTMLInputElement | null>(null)
+
+const allCommands = computed(() => {
+  const list: Array<{ path: string; label: string; sectionTitle: string }> = []
+  for (const section of navSections.value) {
+    for (const item of section.items) {
+      if (item.children?.length) {
+        for (const child of item.children) {
+          list.push({ path: child.path, label: `${item.label} / ${child.label}`, sectionTitle: section.title || '' })
+        }
+      } else {
+        list.push({ path: item.path, label: item.label, sectionTitle: section.title || '' })
+      }
+    }
+  }
+  return list
+})
+
+const filteredCommands = computed(() => {
+  const q = paletteQuery.value.trim().toLowerCase()
+  if (!q) return allCommands.value
+  return allCommands.value.filter(
+    (c) => c.label.toLowerCase().includes(q) || c.path.toLowerCase().includes(q)
+  )
+})
+
+watch(filteredCommands, () => {
+  paletteIndex.value = 0
+})
+
+async function openPalette() {
+  paletteQuery.value = ''
+  paletteIndex.value = 0
+  paletteOpen.value = true
+  await nextTick()
+  paletteInputRef.value?.focus()
+}
+
+function closePalette() {
+  paletteOpen.value = false
+}
+
+function runCommand(path: string) {
+  closePalette()
+  void router.push(path)
+}
+
+function onPaletteKeydown(e: KeyboardEvent) {
+  const len = filteredCommands.value.length
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    closePalette()
+  } else if (e.key === 'ArrowDown' && len > 0) {
+    e.preventDefault()
+    paletteIndex.value = (paletteIndex.value + 1) % len
+  } else if (e.key === 'ArrowUp' && len > 0) {
+    e.preventDefault()
+    paletteIndex.value = (paletteIndex.value - 1 + len) % len
+  } else if (e.key === 'Enter' && len > 0) {
+    e.preventDefault()
+    const target = filteredCommands.value[paletteIndex.value]
+    if (target) runCommand(target.path)
+  }
+}
+
+function handleGlobalShortcut(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    if (paletteOpen.value) closePalette()
+    else void openPalette()
+  }
+}
 
 const routeMetaKeys = computed(() =>
   resolveRouteMetaKeys(route, {
@@ -295,8 +431,14 @@ function handleClickOutside(event: MouseEvent) {
   }
 }
 
-onMounted(() => document.addEventListener('click', handleClickOutside))
-onBeforeUnmount(() => document.removeEventListener('click', handleClickOutside))
+onMounted(() => {
+  document.addEventListener('click', handleClickOutside)
+  document.addEventListener('keydown', handleGlobalShortcut)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('click', handleClickOutside)
+  document.removeEventListener('keydown', handleGlobalShortcut)
+})
 </script>
 
 <style scoped>
@@ -514,7 +656,173 @@ onBeforeUnmount(() => document.removeEventListener('click', handleClickOutside))
 .topbar__balance:focus-within .topbar__balance-pop {
   opacity: 1;
   visibility: visible;
+  pointer-events: auto;
   transform: translateY(0);
+}
+
+.topbar__pop-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.topbar__pop-link {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  border-radius: var(--ui-r-sm);
+  font-size: var(--ui-fs-2xs);
+  font-weight: 600;
+  color: var(--ui-text-soft);
+  background: var(--ui-line-soft);
+  text-decoration: none;
+  transition: background-color var(--ui-dur-fast) var(--ui-ease-out);
+}
+.topbar__pop-link:hover {
+  background: var(--ui-line);
+}
+.topbar__pop-link--accent {
+  color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+
+/* ⌘K 搜索触发 */
+.topbar__cmd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-pill);
+  background-color: rgb(var(--ui-glass-soft-rgb) / calc(var(--ui-glass-soft-alpha) + 0.12));
+  color: var(--ui-text-muted);
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-xs);
+  cursor: pointer;
+  transition:
+    color var(--ui-dur-fast) var(--ui-ease-out),
+    background-color var(--ui-dur-fast) var(--ui-ease-out),
+    border-color var(--ui-dur-fast) var(--ui-ease-out);
+}
+.topbar__cmd-btn:hover {
+  color: var(--ui-text);
+  border-color: var(--ui-line-strong);
+  background-color: rgb(var(--ui-glass-strong-rgb) / calc(var(--ui-glass-strong-alpha) + 0.1));
+}
+.topbar__cmd-kbd {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: var(--ui-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ui-text-faint);
+  background: var(--ui-line-soft);
+}
+
+/* ⌘K 面板 */
+.cmd-root {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: min(14vh, 110px) var(--ui-s-4) var(--ui-s-4);
+}
+.cmd-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(2 6 14 / 0.44);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.cmd-panel {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  border-radius: var(--ui-r-2xl);
+  background-color: rgb(var(--ui-glass-strong-rgb) / calc(var(--ui-glass-strong-alpha) + 0.24));
+  -webkit-backdrop-filter: blur(32px) saturate(175%);
+  backdrop-filter: blur(32px) saturate(175%);
+  box-shadow:
+    inset 1px 1px 1px var(--ui-edge-strong),
+    0 0 0 1px var(--ui-line),
+    var(--ui-shadow-4);
+  overflow: hidden;
+  font-family: var(--ui-font);
+}
+.cmd-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ui-line);
+}
+.cmd-search__icon {
+  color: var(--ui-text-faint);
+  flex-shrink: 0;
+}
+.cmd-search__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--ui-fs-md);
+  outline: none;
+}
+.cmd-search__esc {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-line);
+  font-family: var(--ui-font-mono);
+  font-size: 10px;
+  color: var(--ui-text-faint);
+  cursor: pointer;
+}
+.cmd-list {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.cmd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--ui-r-md);
+  background: transparent;
+  color: var(--ui-text-soft);
+  font-size: var(--ui-fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ui-dur-fast) var(--ui-ease-out);
+}
+.cmd-item.is-selected,
+.cmd-item:hover {
+  color: var(--ui-text);
+  background-color: var(--ui-accent-soft);
+}
+.cmd-item__title {
+  font-weight: 560;
+}
+.cmd-item__section {
+  font-size: var(--ui-fs-2xs);
+  color: var(--ui-text-faint);
+}
+.cmd-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: var(--ui-fs-xs);
+  color: var(--ui-text-faint);
 }
 
 .topbar__pop-row {
@@ -787,8 +1095,12 @@ onBeforeUnmount(() => document.removeEventListener('click', handleClickOutside))
   .topbar__balance-frozen {
     display: none;
   }
-  .topbar__balance {
+  .topbar__cmd-text,
+  .topbar__cmd-kbd {
     display: none;
+  }
+  .topbar__cmd-btn {
+    padding: 0 8px;
   }
   .topbar__lead {
     gap: var(--ui-s-2);

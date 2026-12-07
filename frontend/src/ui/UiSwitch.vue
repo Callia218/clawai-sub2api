@@ -5,7 +5,7 @@
     :aria-checked="modelValue"
     :disabled="disabled"
     class="ui-switch"
-    :class="[`ui-switch--${size}`, { 'is-on': modelValue }]"
+    :class="[`ui-switch--${size}`, { 'is-on': modelValue, 'is-jelly': jellyActive }]"
     @click="toggle"
   >
     <span class="ui-switch__track">
@@ -16,6 +16,8 @@
 </template>
 
 <script setup lang="ts">
+import { ref, onBeforeUnmount } from 'vue'
+
 const props = withDefaults(
   defineProps<{
     modelValue: boolean
@@ -27,11 +29,22 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void }>()
+const jellyActive = ref(false)
+let jellyTimer: ReturnType<typeof setTimeout> | undefined
 
 function toggle() {
   if (props.disabled) return
+  jellyActive.value = true
+  if (jellyTimer) clearTimeout(jellyTimer)
+  jellyTimer = setTimeout(() => {
+    jellyActive.value = false
+  }, 360)
   emit('update:modelValue', !props.modelValue)
 }
+
+onBeforeUnmount(() => {
+  if (jellyTimer) clearTimeout(jellyTimer)
+})
 </script>
 
 <style scoped>
@@ -77,12 +90,28 @@ function toggle() {
 
 .ui-switch__thumb {
   display: block;
-  border-radius: 50%;
+  border-radius: 999px;
   background: #fff;
   box-shadow:
     0 1px 2px rgb(15 23 42 / 0.28),
     0 0 0 0.5px rgb(15 23 42 / 0.06);
-  transition: transform var(--ui-dur-base) var(--ui-ease-spring);
+  transition: transform 340ms var(--ui-ease-spring);
+}
+
+.ui-switch.is-jelly .ui-switch__thumb {
+  animation: ui-switch-jelly 340ms var(--ui-ease-spring);
+}
+
+@keyframes ui-switch-jelly {
+  0% {
+    scale: 1 1;
+  }
+  42% {
+    scale: 1.48 0.86;
+  }
+  100% {
+    scale: 1 1;
+  }
 }
 
 .ui-switch--sm .ui-switch__thumb {

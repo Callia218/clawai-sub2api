@@ -268,6 +268,7 @@ import { useVirtualizer, observeElementRect as observeElementRectDefault } from 
 import { useI18n } from 'vue-i18n'
 import type { Column } from './types'
 import Icon from '@/components/icons/Icon.vue'
+import { useAutoHideScroll } from '@/composables/useAutoHideScroll'
 
 const { t } = useI18n()
 
@@ -285,6 +286,7 @@ const emit = defineEmits<{
 
 // 表格容器引用
 const tableWrapperRef = ref<HTMLElement | null>(null)
+useAutoHideScroll(tableWrapperRef)
 const isScrollable = ref(false)
 const actionsColumnNeedsExpanding = ref(false)
 
@@ -1115,59 +1117,58 @@ tbody tr:hover .sticky-col {
 
 <style>
 /* ==========================================================================
-   终极悬浮滚动条防丢器 (Sledgehammer Override)
-   绕过 style.css 中 `* { scrollbar-color: transparent }` 的全局悬停隐身诅咒！
+   表格滚动条：与全站液态玻璃风格统一，静置隐藏、滚动或悬停轨道时显现
    ========================================================================== */
-
-/* 1. 废除全局针对所有元素的 scrollbar-width 设定，拿回 Chrome/Safari 下 Webkit 滚动条规则的控制权！ */
-.table-wrapper {
-  scrollbar-width: auto !important; /* 阻止 Chrome 121 退化到原生 Mac 闪隐滚动条 */
-}
-
-/* 2. 重写 Webkit 滚动层，全部加上 !important 强制覆盖透明悬停陷阱 */
 .table-wrapper::-webkit-scrollbar {
-  height: 12px !important;
-  width: 12px !important;
-  display: block !important;
-  background-color: transparent !important;
+  height: 7px;
+  width: 7px;
+  background-color: transparent;
 }
 
 .table-wrapper::-webkit-scrollbar-track {
-  background-color: rgba(0, 0, 0, 0.03) !important;
-  border-radius: 6px !important;
-  margin: 0 4px !important;
-}
-.dark .table-wrapper::-webkit-scrollbar-track {
-  background-color: rgba(255, 255, 255, 0.05) !important;
+  background-color: transparent;
 }
 
-/* 常驻、不透明的滑块，无视鼠标是否 hover 都在那！ */
 .table-wrapper::-webkit-scrollbar-thumb {
-  background-color: rgba(107, 114, 128, 0.75) !important; 
-  border-radius: 6px !important;
-  border: 2px solid transparent !important;
-  background-clip: padding-box !important;
-  -webkit-appearance: none !important;
-}
-.table-wrapper::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(75, 85, 99, 0.9) !important;
+  background-color: transparent;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 0.24s ease;
 }
 
-.dark .table-wrapper::-webkit-scrollbar-thumb {
-  background-color: rgba(156, 163, 175, 0.75) !important;
-}
-.dark .table-wrapper::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(209, 213, 219, 0.9) !important;
+.table-wrapper.is-scrolling::-webkit-scrollbar-thumb,
+.table-wrapper.is-scrollable:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.36);
 }
 
-/* 3. 仅给真正的 Firefox 留的后路 */
-@supports (-moz-appearance:none) {
+.table-wrapper::-webkit-scrollbar-thumb:hover,
+.table-wrapper::-webkit-scrollbar-thumb:active {
+  background-color: rgba(100, 116, 139, 0.62);
+}
+
+.dark .table-wrapper.is-scrolling::-webkit-scrollbar-thumb,
+.dark .table-wrapper.is-scrollable:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.34);
+}
+
+.dark .table-wrapper::-webkit-scrollbar-thumb:hover,
+.dark .table-wrapper::-webkit-scrollbar-thumb:active {
+  background-color: rgba(148, 163, 184, 0.58);
+}
+
+@supports (-moz-appearance: none) {
   .table-wrapper {
-    scrollbar-width: thin !important;
-    scrollbar-color: rgba(156, 163, 175, 0.5) rgba(0, 0, 0, 0.03) !important;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
   }
-  .dark .table-wrapper {
-    scrollbar-color: rgba(75, 85, 99, 0.5) rgba(255, 255, 255, 0.05) !important;
+  .table-wrapper.is-scrolling,
+  .table-wrapper.is-scrollable:hover {
+    scrollbar-color: rgba(100, 116, 139, 0.42) transparent;
+  }
+  .dark .table-wrapper.is-scrolling,
+  .dark .table-wrapper.is-scrollable:hover {
+    scrollbar-color: rgba(148, 163, 184, 0.38) transparent;
   }
 }
 </style>

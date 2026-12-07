@@ -193,6 +193,7 @@ import Icon from '@/components/icons/Icon.vue'
 import VersionBadge from '@/components/common/VersionBadge.vue'
 import { sanitizeSvg } from '@/utils/sanitize'
 import { sanitizeUrl } from '@/utils/url'
+import { useAutoHideScroll } from '@/composables/useAutoHideScroll'
 import { useShellNav } from './useShellNav'
 
 const { t } = useI18n()
@@ -221,6 +222,7 @@ const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
 
 const railRef = ref<HTMLElement | null>(null)
 const navRef = ref<HTMLElement | null>(null)
+useAutoHideScroll(navRef)
 const fineMotion = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
 
 function rememberSelection(event: MouseEvent) {
@@ -322,14 +324,15 @@ onBeforeUnmount(() => {
   isolation: isolate;
   font-family: var(--ui-font);
 
-  background-color: rgb(var(--ui-glass-rgb) / calc(var(--ui-glass-alpha) + 0.10));
+  background-color: rgb(var(--ui-glass-rgb) / calc(var(--ui-glass-alpha) + 0.04));
   -webkit-backdrop-filter: blur(var(--ui-glass-strong-blur)) saturate(var(--ui-glass-sat))
     brightness(var(--ui-glass-bright));
   backdrop-filter: blur(var(--ui-glass-strong-blur)) saturate(var(--ui-glass-sat))
     brightness(var(--ui-glass-bright));
   box-shadow:
-    inset 0 1px 2px var(--ui-edge-strong),
+    inset 1px 1px 1px var(--ui-edge-strong),
     inset 0 -1px 1.5px var(--ui-edge-shade),
+    0 0 0 1px var(--ui-hairline),
     var(--ui-shadow-4);
 
   transition:
@@ -395,6 +398,14 @@ html[data-theme='dark'] .rail::after {
   width: var(--ui-rail-w);
   padding-left: var(--ui-s-2);
   padding-right: var(--ui-s-2);
+}
+
+/* 收起为窄图标栏时彻底隐藏滚动条，避免占用 68px 宽度或破坏图标居中 */
+.rail--collapsed .rail__nav {
+  scrollbar-width: none;
+}
+.rail--collapsed .rail__nav::-webkit-scrollbar {
+  display: none;
 }
 
 /* ------------------------------------------------------------------ 品牌 */
@@ -483,7 +494,7 @@ html[data-theme='dark'] .rail::after {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--ui-s-1);
+  gap: 2px;
   padding-bottom: var(--ui-s-2);
 }
 
@@ -494,7 +505,7 @@ html[data-theme='dark'] .rail::after {
 }
 
 .rail__section-title {
-  margin: var(--ui-s-3) 0 4px;
+  margin: var(--ui-s-2) 0 3px;
   padding: 0 var(--ui-s-3);
   font-size: 10px;
   font-weight: 680;
@@ -517,7 +528,7 @@ html[data-theme='dark'] .rail::after {
   align-items: center;
   gap: var(--ui-s-3);
   width: 100%;
-  min-height: 36px;
+  min-height: 34px;
   padding: 0 var(--ui-s-3);
   border: 0;
   border-radius: var(--ui-r-md);
@@ -751,7 +762,8 @@ html[data-theme='dark'] .rail::after {
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .rail-arriving::after { animation: rail-arrive 350ms cubic-bezier(.3,.05,.28,1); }
+  .rail-arriving::after,
+  .rail-arriving::before { animation: rail-arrive 350ms cubic-bezier(.3,.05,.28,1); }
   @keyframes rail-arrive {
     from { transform: translateY(var(--rail-travel)); }
     42% { transform: translateY(calc(var(--rail-travel) * .5)) scale(.98,var(--rail-stretch)); }

@@ -4,7 +4,28 @@
   --rl-accent:var(--glass-accent); --rl-accent-on-mint:var(--glass-accent);
   --rl-soft:var(--glass-material); --rl-mint:var(--glass-control-fill); --rl-line:var(--glass-line);
   --rl-code:#182a41; --rl-code-ink:#edf4ff;
-  font-size:16px; line-height:1.7; scrollbar-color:var(--glass-line) var(--glass-ground);
+  font-size:16px; line-height:1.7;
+}
+/* 卡片聚光灯 + 3D 轻倾斜（参照视频 3 #08 / #11） */
+.reference-landing .rl-challenge {
+  position: relative;
+  overflow: hidden;
+  transition: transform 200ms var(--ui-ease-out), box-shadow 200ms ease;
+}
+.reference-landing .rl-challenge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(220px circle at var(--rl-x, 50%) var(--rl-y, 50%), rgb(255 255 255 / .26), transparent 72%);
+  transition: opacity 200ms ease;
+}
+.reference-landing .rl-challenge:hover {
+  transform: perspective(760px) rotateY(var(--rl-tilt, 0deg)) translateY(-2px);
+}
+.reference-landing .rl-challenge:hover::after {
+  opacity: 1;
 }
 
 /* Preserve the floating navigation, soft landscape, and shared glass controls. */
@@ -76,7 +97,10 @@
 .reference-landing .rl-brand img { width: 32px; height: 32px; object-fit: contain; flex: none; }
 .reference-landing .rl-nav > .rl-brand { max-width: 260px; }
 .reference-landing .rl-nav-links { display: flex; align-items: center; justify-content: center; flex: 1; gap: 28px; }
-.reference-landing .rl-nav-links a { min-height: 44px; display: inline-flex; align-items: center; font-size: .875rem; font-weight: 650; white-space: nowrap; }
+.reference-landing .rl-nav-links a { position:relative; min-height:44px; display:inline-flex; align-items:center; font-size:.875rem; font-weight:650; white-space:nowrap; }
+.reference-landing .rl-nav-links a::after { content:''; position:absolute; left:0; right:0; bottom:8px; height:2px; border-radius:999px; background:var(--rl-accent); transform:scaleX(0); transform-origin:right; transition:transform 220ms var(--ui-ease-out); }
+.reference-landing .rl-nav-links a:hover::after,
+.reference-landing .rl-nav-links a:focus-visible::after { transform:scaleX(1); transform-origin:left; }
 .reference-landing .rl-nav-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .reference-landing .rl-button { min-height:48px; padding:12px 22px; }
 .reference-landing .rl-nav-login { min-height: 42px; padding: 9px 20px; font-size: .875rem; }

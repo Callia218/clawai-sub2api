@@ -17,26 +17,28 @@
           v-for="toast in toasts"
           :key="toast.id"
           :class="[
-            'pointer-events-auto min-w-0 w-full overflow-hidden rounded-lg shadow-lg',
-            'bg-white dark:bg-dark-800',
-            'border-l-4',
-            getBorderColor(toast.type)
+            'toast-glass pointer-events-auto min-w-0 w-full overflow-hidden rounded-2xl',
           ]"
         >
-          <div class="p-4">
+          <div class="p-3.5">
             <div class="flex items-start gap-3">
               <!-- Icon -->
-              <div class="mt-0.5 flex-shrink-0">
+              <div
+                :class="[
+                  'mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-xl',
+                  getIconBadgeClass(toast.type)
+                ]"
+              >
                 <Icon
                   :name="getToastIconName(toast.type)"
-                  size="md"
+                  size="sm"
                   :class="getIconColor(toast.type)"
                   aria-hidden="true"
                 />
               </div>
 
               <!-- Content -->
-              <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <div class="min-w-0 flex-1 [overflow-wrap:anywhere] pt-0.5">
                 <p v-if="toast.title" class="text-sm font-semibold text-gray-900 dark:text-white">
                   {{ toast.title }}
                 </p>
@@ -44,8 +46,8 @@
                   :class="[
                     'text-sm leading-relaxed',
                     toast.title
-                      ? 'mt-1 text-gray-600 dark:text-gray-300'
-                      : 'text-gray-900 dark:text-white'
+                      ? 'mt-0.5 text-gray-600 dark:text-gray-300'
+                      : 'font-medium text-gray-900 dark:text-white'
                   ]"
                 >
                   {{ toast.message }}
@@ -55,7 +57,7 @@
               <!-- Close button -->
               <button
                 @click="removeToast(toast.id)"
-                class="-m-1 flex-shrink-0 rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+                class="-m-1 flex-shrink-0 rounded-lg p-1 text-gray-400 transition-colors hover:bg-black/5 hover:text-gray-600 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-200"
                 aria-label="Close notification"
               >
                 <Icon name="x" size="sm" />
@@ -64,7 +66,7 @@
           </div>
 
           <!-- Progress bar -->
-          <div v-if="toast.duration" class="h-1 bg-gray-100 dark:bg-dark-700">
+          <div v-if="toast.duration" class="h-[2px] bg-black/5 dark:bg-white/10">
             <div
               :class="['h-full toast-progress', getProgressBarColor(toast.type)]"
               :style="{ animationDuration: `${toast.duration}ms` }"
@@ -109,12 +111,12 @@ const getIconColor = (type: string): string => {
   return colors[type] || colors.info
 }
 
-const getBorderColor = (type: string): string => {
+const getIconBadgeClass = (type: string): string => {
   const colors: Record<string, string> = {
-    success: 'border-green-500',
-    error: 'border-red-500',
-    warning: 'border-yellow-500',
-    info: 'border-blue-500'
+    success: 'bg-emerald-500/15 dark:bg-emerald-400/15',
+    error: 'bg-red-500/15 dark:bg-red-400/15',
+    warning: 'bg-amber-500/15 dark:bg-amber-400/15',
+    info: 'bg-blue-500/15 dark:bg-blue-400/15'
   }
   return colors[type] || colors.info
 }
@@ -135,6 +137,16 @@ const removeToast = (id: string) => {
 </script>
 
 <style scoped>
+.toast-glass {
+  background-color: rgb(var(--ui-glass-strong-rgb, 255 255 255) / calc(var(--ui-glass-strong-alpha, 0.72) + 0.16));
+  -webkit-backdrop-filter: blur(26px) saturate(175%);
+  backdrop-filter: blur(26px) saturate(175%);
+  box-shadow:
+    inset 1px 1px 1px var(--ui-edge-strong, rgb(255 255 255 / 0.7)),
+    0 0 0 1px var(--ui-hairline, rgb(15 23 42 / 0.1)),
+    var(--ui-shadow-3, 0 14px 34px -12px rgb(15 23 42 / 0.2));
+}
+
 .toast-progress {
   width: 100%;
   animation-name: toast-progress-shrink;

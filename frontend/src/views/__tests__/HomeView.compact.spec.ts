@@ -66,6 +66,7 @@ function mountHome(settings: Record<string, unknown> = {}) {
   return mount(HomeView, {
     global: {
       stubs: {
+        transition: true,
         RouterLink: RouterLinkStub,
         LocaleSwitcher: { template: '<div data-testid="locale-switcher" />' },
         PublicLocaleSwitcher: { template: '<div data-testid="public-locale-switcher" />' },

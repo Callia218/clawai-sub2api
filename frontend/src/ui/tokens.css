@@ -15,12 +15,13 @@
   color-scheme: light;
 
   /* ---------------------------------------------------------------- 画布 */
-  --ui-canvas: #d5dff2;
-  --ui-canvas-deep: #c2d0ea;
-  --ui-canvas-tint-1: #6ee7d7;
-  --ui-canvas-tint-2: #93c5fd;
-  --ui-canvas-tint-3: #c4b5fd;
-  --ui-canvas-tint-4: #f9a8d4;
+  /* 克制的 1-2 种主色浅调：避免左上角高饱和青绿球把浅色玻璃侧边栏染青发闷 */
+  --ui-canvas: #e9eff7;
+  --ui-canvas-deep: #dde6f3;
+  --ui-canvas-tint-1: #bad4f5;
+  --ui-canvas-tint-2: #c5d4f7;
+  --ui-canvas-tint-3: #d2d6f5;
+  --ui-canvas-tint-4: #e4d8f2;
 
   /* ---------------------------------------------------------------- 玻璃 */
   /* rgb 三元组，供 rgb(var(--x) / alpha) 使用 */
@@ -28,14 +29,14 @@
   --ui-glass-strong-rgb: 255 255 255;
   --ui-glass-soft-rgb: 255 255 255;
 
-  --ui-glass-alpha: 0.60;
-  --ui-glass-strong-alpha: 0.74;
-  --ui-glass-soft-alpha: 0.40;
+  --ui-glass-alpha: 0.52;
+  --ui-glass-strong-alpha: 0.72;
+  --ui-glass-soft-alpha: 0.36;
 
-  --ui-glass-blur: 26px;
-  --ui-glass-strong-blur: 40px;
-  --ui-glass-sat: 190%;
-  --ui-glass-bright: 108%;
+  --ui-glass-blur: 28px;
+  --ui-glass-strong-blur: 38px;
+  --ui-glass-sat: 170%;
+  --ui-glass-bright: 103%;
 
   /* 玻璃边缘：外侧描边 + 内侧高光 */
   --ui-edge: rgb(255 255 255 / 0.72);
@@ -145,7 +146,7 @@
   --ui-content-max: 1440px;
 
   /* 背景色块强度（ShellBackdrop 消费） */
-  --ui-blob-opacity: 0.44;
+  --ui-blob-opacity: 0.34;
 
   /* ---------------------------------------------------------------- 指针镜面高光 */
   --ui-mx: 22%;

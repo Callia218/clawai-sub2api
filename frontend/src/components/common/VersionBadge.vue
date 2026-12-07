@@ -4,11 +4,11 @@
     <template v-if="isAdmin">
       <button
         @click="toggleDropdown"
-        class="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors"
+        class="version-pill flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors"
         :class="[
           hasUpdate
-            ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50'
-            : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-800 dark:text-dark-400 dark:hover:bg-dark-700'
+            ? 'version-pill--warn text-amber-700 dark:text-amber-300'
+            : 'version-pill--neutral text-gray-600 dark:text-gray-300'
         ]"
         :title="hasUpdate ? t('version.updateAvailable') : t('version.upToDate')"
       >
@@ -31,7 +31,7 @@
         <div
           v-if="dropdownOpen"
           ref="dropdownRef"
-          class="absolute left-0 z-50 mt-2 overflow-hidden whitespace-normal rounded-xl border border-gray-200 bg-white shadow-lg transition-all duration-200 dark:border-dark-700 dark:bg-dark-800"
+          class="dropdown absolute left-0 z-50 mt-2 overflow-hidden whitespace-normal rounded-2xl transition-all duration-200"
           :class="rollbackPanelOpen && isReleaseBuild ? 'w-80' : 'w-64'"
         >
           <!-- Header with refresh button -->
@@ -923,6 +923,23 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.version-pill {
+  border: 1px solid var(--ui-line, rgb(15 23 42 / 0.08));
+  box-shadow: inset 0 1px 0 var(--ui-edge-inner, rgb(255 255 255 / 0.6));
+}
+
+.version-pill--neutral {
+  background-color: rgb(var(--ui-glass-soft-rgb, 255 255 255) / calc(var(--ui-glass-soft-alpha, 0.36) + 0.14));
+}
+
+.version-pill--neutral:hover {
+  background-color: rgb(var(--ui-glass-strong-rgb, 255 255 255) / calc(var(--ui-glass-strong-alpha, 0.72) + 0.08));
+}
+
+.version-pill--warn {
+  background-color: var(--ui-warning-soft, rgb(217 119 6 / 0.14));
+}
+
 .dropdown-enter-active,
 .dropdown-leave-active {
   transition: all 0.2s ease;
