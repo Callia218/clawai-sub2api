@@ -757,6 +757,20 @@ func (s *stubAdminService) UpdateGroupSortOrders(ctx context.Context, updates []
 	return nil
 }
 
+func (s *stubAdminService) AdminUpdateAPIKey(ctx context.Context, keyID int64, groupID *int64, reset bool) (*service.AdminUpdateAPIKeyGroupIDResult, error) {
+	result, err := s.AdminUpdateAPIKeyGroupID(ctx, keyID, groupID)
+	if err != nil || !reset {
+		return result, err
+	}
+	key, err := s.AdminResetAPIKeyRateLimitUsage(ctx, keyID)
+	if err != nil {
+		return nil, err
+	}
+	key.GroupID, key.GroupIDs = result.APIKey.GroupID, result.APIKey.SelectedGroupIDs()
+	result.APIKey = key
+	return result, nil
+}
+
 func (s *stubAdminService) AdminUpdateAPIKeyGroupID(ctx context.Context, keyID int64, groupID *int64) (*service.AdminUpdateAPIKeyGroupIDResult, error) {
 	for i := range s.apiKeys {
 		if s.apiKeys[i].ID == keyID {

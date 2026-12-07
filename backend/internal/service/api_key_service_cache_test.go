@@ -197,6 +197,7 @@ func TestAPIKeyService_GetByKey_UsesL2Cache(t *testing.T) {
 			APIKeyID: 1,
 			UserID:   2,
 			GroupID:  &groupID,
+			GroupIDs: []int64{9, 4},
 			Status:   StatusActive,
 			User: APIKeyAuthUserSnapshot{
 				ID:          2,
@@ -228,6 +229,10 @@ func TestAPIKeyService_GetByKey_UsesL2Cache(t *testing.T) {
 	require.Equal(t, int64(1), apiKey.ID)
 	require.Equal(t, int64(2), apiKey.User.ID)
 	require.Equal(t, groupID, apiKey.Group.ID)
+	require.Equal(t, []int64{9, 4}, apiKey.GroupIDs)
+	*apiKey.GroupID, apiKey.GroupIDs[0] = 100, 200
+	require.Equal(t, int64(9), *cacheEntry.Snapshot.GroupID)
+	require.Equal(t, []int64{9, 4}, cacheEntry.Snapshot.GroupIDs)
 	require.True(t, apiKey.Group.ModelRoutingEnabled)
 	require.Equal(t, map[string][]int64{"claude-opus-*": {1, 2}}, apiKey.Group.ModelRouting)
 }

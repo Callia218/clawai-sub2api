@@ -873,8 +873,14 @@ func ProvideAPIKeyService(
 	cfg *config.Config,
 	billingCacheService *BillingCacheService,
 	concurrencyService *ConcurrencyService,
+	accountRepo AccountRepository,
+	compositeRepo CompositeModelRouteRepository,
+	channelRepo ChannelRepository,
 ) *APIKeyService {
 	svc := NewAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, userGroupRateRepo, cache, cfg)
+	svc.routingAccountRepo = accountRepo
+	svc.routingCompositeRepo = compositeRepo
+	svc.routingChannelRepo = channelRepo
 	svc.SetRateLimitCacheInvalidator(billingCacheService)
 	svc.SetConcurrencyService(concurrencyService)
 	return svc

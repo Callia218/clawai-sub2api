@@ -1,0 +1,8 @@
+{
+  "keygroup-smoke-fallback-only": {
+    "litellm_provider": "anthropic",
+    "mode": "chat",
+    "input_cost_per_token": 0.001,
+    "output_cost_per_token": 0.002
+  }
+}

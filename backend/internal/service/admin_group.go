@@ -1363,130 +1363,115 @@ func (s *adminServiceImpl) UpdateGroupSortOrders(ctx context.Context, updates []
 // AdminUpdateAPIKeyGroupID 管理员修改 API Key 分组绑定
 // groupID: nil=不修改, 指向0=解绑, 指向正整数=绑定到目标分组
 func (s *adminServiceImpl) AdminUpdateAPIKeyGroupID(ctx context.Context, keyID int64, groupID *int64) (*AdminUpdateAPIKeyGroupIDResult, error) {
+	return s.AdminUpdateAPIKey(ctx, keyID, groupID, false)
+}
+
+// AdminUpdateAPIKey applies a scalar group assignment and/or usage reset as
+// one mutation. A grant for an exclusive group participates in the same tx.
+func (s *adminServiceImpl) AdminUpdateAPIKey(ctx context.Context, keyID int64, groupID *int64, reset bool) (*AdminUpdateAPIKeyGroupIDResult, error) {
 	apiKey, err := s.apiKeyRepo.GetByID(ctx, keyID)
 	if err != nil {
 		return nil, err
 	}
 
-	if groupID == nil {
-		// nil 表示不修改，直接返回
-		return &AdminUpdateAPIKeyGroupIDResult{APIKey: apiKey}, nil
+	result := &AdminUpdateAPIKeyGroupIDResult{APIKey: apiKey}
+	fields := APIKeyUpdateFields{GroupID: groupID != nil, RateLimitUsage: reset}
+	if fields.IsEmpty() {
+		return result, nil
 	}
 
-	if *groupID < 0 {
+	if groupID != nil && *groupID < 0 {
 		return nil, infraerrors.BadRequest("INVALID_GROUP_ID", "group_id must be non-negative")
 	}
 
-	result := &AdminUpdateAPIKeyGroupIDResult{}
-
-	if *groupID == 0 {
+	opCtx := ctx
+	var tx *dbent.Tx
+	if groupID != nil && *groupID == 0 {
 		// 0 表示解绑分组（不修改 user_allowed_groups，避免影响用户其他 Key）
 		apiKey.GroupID = nil
+		apiKey.GroupIDs = []int64{}
 		apiKey.Group = nil
-	} else {
+	} else if groupID != nil {
 		// 验证目标分组存在且状态为 active
 		group, err := s.groupRepo.GetByID(ctx, *groupID)
 		if err != nil {
 			return nil, err
 		}
+		if group == nil || group.ID != *groupID {
+			return nil, ErrGroupNotFound
+		}
 		if group.Status != StatusActive {
 			return nil, infraerrors.BadRequest("GROUP_NOT_ACTIVE", "target group is not active")
+		}
+		if err := s.validateSimpleModeGroupAccess(group); err != nil {
+			return nil, err
 		}
 		// 订阅类型分组：用户须持有该分组的有效订阅才可绑定
 		if group.IsSubscriptionType() {
 			if s.userSubRepo == nil {
 				return nil, infraerrors.InternalServer("SUBSCRIPTION_REPOSITORY_UNAVAILABLE", "subscription repository is not configured")
 			}
-			if _, err := s.userSubRepo.GetActiveByUserIDAndGroupID(ctx, apiKey.UserID, *groupID); err != nil {
-				if errors.Is(err, ErrSubscriptionNotFound) {
-					return nil, infraerrors.BadRequest("SUBSCRIPTION_REQUIRED", "user does not have an active subscription for this group")
-				}
+			sub, err := s.userSubRepo.GetActiveByUserIDAndGroupID(ctx, apiKey.UserID, *groupID)
+			if err != nil && !errors.Is(err, ErrSubscriptionNotFound) {
 				return nil, err
+			}
+			if err != nil || !activeKeySubscription(sub, apiKey.UserID, *groupID, time.Now()) {
+				return nil, infraerrors.BadRequest("SUBSCRIPTION_REQUIRED", "user does not have an active subscription for this group")
 			}
 		}
 
 		gid := *groupID
 		apiKey.GroupID = &gid
+		apiKey.GroupIDs = []int64{gid}
 		apiKey.Group = group
 
 		// 专属标准分组：使用事务保证「添加分组权限」与「更新 API Key」的原子性
 		if group.IsExclusive && !group.IsSubscriptionType() {
-			opCtx := ctx
-			var tx *dbent.Tx
 			if s.entClient == nil {
-				logger.LegacyPrintf("service.admin", "Warning: entClient is nil, skipping transaction protection for exclusive group binding")
-			} else {
-				var txErr error
-				tx, txErr = s.entClient.Tx(ctx)
-				if txErr != nil {
-					return nil, fmt.Errorf("begin transaction: %w", txErr)
-				}
-				defer func() { _ = tx.Rollback() }()
-				opCtx = dbent.NewTxContext(ctx, tx)
+				return nil, errors.New("exclusive group assignment requires a transaction")
 			}
-
-			if addErr := s.userRepo.AddGroupToAllowedGroups(opCtx, apiKey.UserID, gid); addErr != nil {
-				return nil, fmt.Errorf("add group to user allowed groups: %w", addErr)
+			tx, err = s.entClient.Tx(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("begin transaction: %w", err)
 			}
-			if err := s.apiKeyRepo.Update(opCtx, apiKey, APIKeyUpdateFields{GroupID: true}); err != nil {
-				return nil, fmt.Errorf("update api key: %w", err)
+			defer func() { _ = tx.Rollback() }()
+			opCtx = dbent.NewTxContext(ctx, tx)
+			if err := s.userRepo.AddGroupToAllowedGroups(opCtx, apiKey.UserID, gid); err != nil {
+				return nil, fmt.Errorf("add group to user allowed groups: %w", err)
 			}
-			if tx != nil {
-				if err := tx.Commit(); err != nil {
-					return nil, fmt.Errorf("commit transaction: %w", err)
-				}
-			}
-
 			result.AutoGrantedGroupAccess = true
 			result.GrantedGroupID = &gid
 			result.GrantedGroupName = group.Name
-
-			// 失效认证缓存（在事务提交后执行）
-			if s.authCacheInvalidator != nil {
-				s.authCacheInvalidator.InvalidateAuthCacheByKey(ctx, apiKey.Key)
-			}
-
-			result.APIKey = apiKey
-			return result, nil
 		}
 	}
 
-	// 非专属分组 / 解绑：无需事务，单步更新即可
-	if err := s.apiKeyRepo.Update(ctx, apiKey, APIKeyUpdateFields{GroupID: true}); err != nil {
+	if reset {
+		apiKey.Usage5h, apiKey.Usage1d, apiKey.Usage7d = 0, 0, 0
+		apiKey.Window5hStart, apiKey.Window1dStart, apiKey.Window7dStart = nil, nil, nil
+	}
+	if err := s.apiKeyRepo.Update(opCtx, apiKey, fields); err != nil {
 		return nil, fmt.Errorf("update api key: %w", err)
 	}
-
-	// 失效认证缓存
+	if tx != nil {
+		if err := tx.Commit(); err != nil {
+			return nil, fmt.Errorf("commit transaction: %w", err)
+		}
+	}
 	if s.authCacheInvalidator != nil {
 		s.authCacheInvalidator.InvalidateAuthCacheByKey(ctx, apiKey.Key)
 	}
-
-	result.APIKey = apiKey
+	if reset && s.billingCacheService != nil {
+		_ = s.billingCacheService.InvalidateAPIKeyRateLimit(ctx, apiKey.ID)
+	}
 	return result, nil
 }
 
-// AdminResetAPIKeyRateLimitUsage resets all API key rate-limit usage windows.
 func (s *adminServiceImpl) AdminResetAPIKeyRateLimitUsage(ctx context.Context, keyID int64) (*APIKey, error) {
-	apiKey, err := s.apiKeyRepo.GetByID(ctx, keyID)
+	result, err := s.AdminUpdateAPIKey(ctx, keyID, nil, true)
 	if err != nil {
 		return nil, err
 	}
-	apiKey.Usage5h = 0
-	apiKey.Usage1d = 0
-	apiKey.Usage7d = 0
-	apiKey.Window5hStart = nil
-	apiKey.Window1dStart = nil
-	apiKey.Window7dStart = nil
-	if err := s.apiKeyRepo.Update(ctx, apiKey, APIKeyUpdateFields{RateLimitUsage: true}); err != nil {
-		return nil, fmt.Errorf("reset api key rate limit usage: %w", err)
-	}
-	if s.authCacheInvalidator != nil {
-		s.authCacheInvalidator.InvalidateAuthCacheByKey(ctx, apiKey.Key)
-	}
-	if s.billingCacheService != nil {
-		_ = s.billingCacheService.InvalidateAPIKeyRateLimit(ctx, apiKey.ID)
-	}
-	return apiKey, nil
+	return result.APIKey, nil
 }
 
 // ReplaceUserGroup 替换用户的专属分组

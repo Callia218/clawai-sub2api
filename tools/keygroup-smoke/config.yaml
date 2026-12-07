@@ -1,0 +1,37 @@
+# Loaded only by the isolated smoke container. No external provider accounts or assets.
+run_mode: standard
+timezone: UTC
+server:
+  host: 127.0.0.1
+  port: 8080
+  mode: release
+database:
+  host: 127.0.0.1
+  port: 5432
+  user: keygroup_smoke
+  password: ""
+  dbname: keygroup_smoke
+  sslmode: disable
+redis:
+  host: 127.0.0.1
+  port: 6379
+  db: 0
+pricing:
+  remote_url: ""
+  hash_url: ""
+  data_dir: /tmp
+  fallback_file: /tmp/model_pricing.json
+security:
+  url_allowlist:
+    enabled: false
+    allow_private_hosts: true
+    allow_insecure_http: true
+log:
+  level: warn
+  output:
+    to_stdout: true
+    to_file: false
+gateway:
+  log_upstream_error_body: false
+token_refresh:
+  enabled: false

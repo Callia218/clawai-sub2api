@@ -165,6 +165,10 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			AbortWithError(c, 401, "USER_INACTIVE", "User account is not active")
 			return
 		}
+		apiKey, groupOK := resolveRequestAPIKey(c, apiKey, apiKeyService)
+		if !groupOK {
+			return
+		}
 		if abortIfAPIKeyGroupUnavailable(c, apiKey) {
 			return
 		}
@@ -202,9 +206,13 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 
 		var subscription *service.UserSubscription
 		isSubscriptionType := apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
+		// 多分组密钥的通用模型列表是并集，不能切到某一个单组的余额/订阅窗口上：
+		// 某组余额为 0 或订阅额度用尽，只会拒绝该组的模型，不应让整个目录 403。
+		// Key 过期、总额度等密钥级检查仍然执行（见第 6 节）。
+		multiDiscovery := isMultiGroupDiscovery(c, apiKey)
 
 		// 倍率自省不需要订阅数据；/v1/usage 仍保留原有订阅读取行为。
-		if isSubscriptionType && subscriptionService != nil && !billingInfoRequest {
+		if isSubscriptionType && subscriptionService != nil && !billingInfoRequest && !multiDiscovery {
 			sub, subErr := subscriptionService.GetActiveSubscription(
 				c.Request.Context(),
 				apiKey.User.ID,
@@ -245,7 +253,10 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			}
 
 			// 订阅模式：验证订阅限额
-			if subscription != nil {
+			if multiDiscovery {
+				// 并集目录不退化为「某个单组的门」；每个模型真实调用时，
+				// 仍在它实际命中的组上过订阅/余额门。
+			} else if subscription != nil {
 				needsMaintenance, validateErr := subscriptionService.ValidateAndCheckLimits(subscription, apiKey.Group)
 				if needsMaintenance {
 					refreshed, maintenanceErr := subscriptionService.EnsureWindowMaintenance(c.Request.Context(), subscription)

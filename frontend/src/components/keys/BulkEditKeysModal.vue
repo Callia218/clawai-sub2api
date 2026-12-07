@@ -18,17 +18,14 @@
       <fieldset :disabled="submitting" class="space-y-5">
         <div class="space-y-2">
           <label class="flex items-center gap-2 text-sm font-medium">
-            <input v-model="enabled.group_id" type="checkbox" class="checkbox" data-test="enable-group" />
-            {{ t('keys.groupLabel') }}
+            <input v-model="enabled.group_ids" type="checkbox" class="checkbox" data-test="enable-group" />
+            {{ t('keys.bulkEdit.replaceGroups') }}
           </label>
-          <Select
-            v-if="enabled.group_id"
-            v-model="groupId"
-            :options="groupOptions"
-            :placeholder="t('keys.selectGroup')"
+          <KeyGroupPicker
+            v-if="enabled.group_ids"
+            v-model="groupIds"
+            :groups="groupsById"
             :disabled="submitting"
-            :aria-label="t('keys.groupLabel')"
-            searchable
             data-test="group-input"
           />
         </div>
@@ -155,12 +152,14 @@ import { keysAPI } from '@/api'
 import { useAppStore } from '@/stores/app'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
+import KeyGroupPicker from './KeyGroupPicker.vue'
+import { keyGroupBinding } from '@/utils/keyGroups'
 import type { ApiKey, Group, UpdateApiKeyRequest } from '@/types'
 
 type SelectedKey = Pick<ApiKey, 'id' | 'name'>
 type LimitField = 'quota' | 'rate_limit_5h' | 'rate_limit_1d' | 'rate_limit_7d'
 type IPField = 'ip_whitelist' | 'ip_blacklist'
-type EditableField = LimitField | IPField | 'group_id' | 'status' | 'expires_at'
+type EditableField = LimitField | IPField | 'group_ids' | 'status' | 'expires_at'
 
 const props = defineProps<{
   show: boolean
@@ -178,7 +177,7 @@ const submitting = ref(false)
 const pendingKeys = ref<SelectedKey[]>([])
 const failures = ref<Array<{ id: number; name: string; message: string }>>([])
 const enabled = reactive<Record<EditableField, boolean>>({
-  group_id: false,
+  group_ids: false,
   status: false,
   quota: false,
   rate_limit_5h: false,
@@ -188,7 +187,7 @@ const enabled = reactive<Record<EditableField, boolean>>({
   ip_whitelist: false,
   ip_blacklist: false
 })
-const groupId = ref<number | null>(null)
+const groupIds = ref<number[]>([])
 const status = ref<'active' | 'inactive'>('active')
 const limits = reactive<Record<LimitField, string | number>>({
   quota: '', rate_limit_5h: '', rate_limit_1d: '', rate_limit_7d: ''
@@ -206,14 +205,14 @@ const ipFields: Array<{ key: IPField; label: string }> = [
   { key: 'ip_whitelist', label: 'keys.ipWhitelist' },
   { key: 'ip_blacklist', label: 'keys.ipBlacklist' }
 ]
-const groupOptions = computed(() => props.groups.map((group) => ({ value: group.id, label: group.name })))
+const groupsById = computed(() => new Map(props.groups.map((group) => [group.id, group])))
 const statusOptions = computed(() => [
   { value: 'active', label: t('keys.enable') },
   { value: 'inactive', label: t('keys.disable') }
 ])
 
 const validationError = computed(() => {
-  if (enabled.group_id && !props.groups.some((group) => group.id === groupId.value)) {
+  if (enabled.group_ids && (!groupIds.value.length || groupIds.value.some((id) => !groupsById.value.has(id)))) {
     return t('keys.groupRequired')
   }
   for (const { key } of limitFields) {
@@ -240,7 +239,7 @@ watch(() => props.show, (show) => {
   for (const field of Object.keys(enabled) as EditableField[]) enabled[field] = false
   for (const { key } of limitFields) limits[key] = ''
   for (const { key } of ipFields) ipLists[key] = ''
-  groupId.value = null
+  groupIds.value = []
   status.value = 'active'
   neverExpires.value = false
   expirationDate.value = ''
@@ -258,7 +257,7 @@ const errorMessage = (error: unknown): string => {
 const submit = async () => {
   if (!canSubmit.value) return
   const updates: UpdateApiKeyRequest = {}
-  if (enabled.group_id) updates.group_id = groupId.value
+  if (enabled.group_ids) Object.assign(updates, keyGroupBinding(groupIds.value))
   if (enabled.status) updates.status = status.value
   for (const { key } of limitFields) {
     if (enabled[key]) updates[key] = Number(limits[key])

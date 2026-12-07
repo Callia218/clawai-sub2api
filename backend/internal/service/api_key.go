@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
@@ -32,7 +33,8 @@ type APIKey struct {
 	UserID      int64
 	Key         string
 	Name        string
-	GroupID     *int64
+	GroupID     *int64  // Legacy default; a request may override this on its private copy.
+	GroupIDs    []int64 // Complete ordered selection, with the stored default first.
 	Status      string
 	IPWhitelist []string
 	IPBlacklist []string
@@ -62,6 +64,46 @@ type APIKey struct {
 	Window5hStart *time.Time // Start of current 5h window
 	Window1dStart *time.Time // Start of current 1d window
 	Window7dStart *time.Time // Start of current 7d window
+}
+
+// SetGroupSelection normalizes the two management representations. A provided
+// array is the whole selection; a simultaneous scalar must match its first ID.
+// The stored slice and default are independent copies of the caller's input.
+func (k *APIKey) SetGroupSelection(defaultID *int64, ids []int64) error {
+	if ids == nil {
+		ids = []int64{}
+		if defaultID != nil {
+			ids = append(ids, *defaultID)
+		}
+	} else if defaultID != nil && (len(ids) == 0 || ids[0] != *defaultID) {
+		return ErrInvalidAPIKeyGroups
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		if _, duplicate := seen[id]; id <= 0 || duplicate {
+			return ErrInvalidAPIKeyGroups
+		}
+		seen[id] = struct{}{}
+	}
+	k.GroupIDs = slices.Clone(ids)
+	k.GroupID = nil
+	if len(ids) > 0 {
+		first := ids[0]
+		k.GroupID = &first
+	}
+	return nil
+}
+
+// SelectedGroupIDs returns a private copy, including for keys from legacy callers.
+// An unbound key has an empty selection; it never means all user groups.
+func (k *APIKey) SelectedGroupIDs() []int64 {
+	if k.GroupIDs != nil {
+		return slices.Clone(k.GroupIDs)
+	}
+	if k.GroupID != nil {
+		return []int64{*k.GroupID}
+	}
+	return []int64{}
 }
 
 func (k *APIKey) IsActive() bool {

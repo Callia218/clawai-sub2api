@@ -44,6 +44,9 @@ func (APIKey) Fields() []ent.Field {
 		field.Int64("group_id").
 			Optional().
 			Nillable(),
+		// Multi-group keys store the complete ordered selection here. NULL means
+		// the original scalar group_id is the entire selection (no backfill).
+		field.JSON("group_ids", []int64{}).Optional(),
 		field.String("status").
 			MaxLen(20).
 			Default(domain.StatusActive),

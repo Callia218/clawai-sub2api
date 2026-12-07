@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"encoding/json"
 	"strconv"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
@@ -24,8 +25,9 @@ func NewAdminAPIKeyHandler(adminService service.AdminService) *AdminAPIKeyHandle
 
 // AdminUpdateAPIKeyGroupRequest represents the request to update an API key.
 type AdminUpdateAPIKeyGroupRequest struct {
-	GroupID             *int64 `json:"group_id"`               // nil=不修改, 0=解绑, >0=绑定到目标分组
-	ResetRateLimitUsage *bool  `json:"reset_rate_limit_usage"` // true=重置 5h/1d/7d 限速用量
+	GroupIDs            json.RawMessage `json:"group_ids"`              // rejected: this endpoint manages a scalar assignment
+	GroupID             *int64          `json:"group_id"`               // nil=不修改, 0=解绑, >0=绑定到目标分组
+	ResetRateLimitUsage *bool           `json:"reset_rate_limit_usage"` // true=重置 5h/1d/7d 限速用量
 }
 
 // UpdateGroup handles updating an API key's admin-managed fields.
@@ -43,22 +45,16 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 		return
 	}
 
-	var resetKey *service.APIKey
-	if req.ResetRateLimitUsage != nil && *req.ResetRateLimitUsage {
-		resetKey, err = h.adminService.AdminResetAPIKeyRateLimitUsage(c.Request.Context(), keyID)
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
+	if req.GroupIDs != nil {
+		response.BadRequest(c, "This admin endpoint accepts group_id, not group_ids")
+		return
 	}
 
-	result, err := h.adminService.AdminUpdateAPIKeyGroupID(c.Request.Context(), keyID, req.GroupID)
+	reset := req.ResetRateLimitUsage != nil && *req.ResetRateLimitUsage
+	result, err := h.adminService.AdminUpdateAPIKey(c.Request.Context(), keyID, req.GroupID, reset)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
-	}
-	if resetKey != nil && req.GroupID == nil {
-		result.APIKey = resetKey
 	}
 
 	resp := struct {

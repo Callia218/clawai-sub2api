@@ -116,6 +116,10 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			abortWithGoogleError(c, 401, "User account is not active")
 			return
 		}
+		apiKey, groupOK := resolveRequestAPIKey(c, apiKey, apiKeyService)
+		if !groupOK {
+			return
+		}
 		// 请求头覆写变量（{{user_id}} 等）的取值来源，与 APIKeyAuth 保持一致。
 		c.Request = c.Request.WithContext(service.WithHeaderOverrideRequestScope(
 			c.Request.Context(), apiKey.User.ID, apiKey.ID, apiKey.GroupID))
@@ -172,7 +176,11 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 		}
 
 		isSubscriptionType := apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
-		if isSubscriptionType && subscriptionService != nil {
+		multiDiscovery := isMultiGroupDiscovery(c, apiKey)
+		if multiDiscovery {
+			// 与 api_key_auth.go 同一理由：多分组并集目录不绑定单个分组的
+			// 订阅/余额窗口；上面的 Key 过期与总额度检查仍已执行。
+		} else if isSubscriptionType && subscriptionService != nil {
 			subscription, err := subscriptionService.GetActiveSubscription(
 				c.Request.Context(),
 				apiKey.User.ID,

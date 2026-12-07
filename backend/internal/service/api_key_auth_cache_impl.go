@@ -8,13 +8,14 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 28 // v28: group force_openai_ultrafast (OpenAI gateway reads it from ctx)
+const apiKeyAuthSnapshotVersion = 29 // v29: complete ordered group selection (v28 stored only the default)
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -325,8 +326,11 @@ func (s *APIKeyService) applyAuthCacheEntry(key string, entry *APIKeyAuthCacheEn
 	if entry.Snapshot == nil {
 		return nil, false, nil
 	}
-	if entry.Snapshot.Version != apiKeyAuthSnapshotVersion {
-		return nil, false, nil
+	snap := entry.Snapshot
+	if snap.Version != apiKeyAuthSnapshotVersion || snap.GroupIDs == nil ||
+		(len(snap.GroupIDs) == 0) != (snap.GroupID == nil) ||
+		(len(snap.GroupIDs) > 0 && snap.GroupIDs[0] != *snap.GroupID) {
+		return nil, false, nil // stale or incomplete: re-read rather than infer a selection
 	}
 	return s.snapshotToAPIKey(key, entry.Snapshot), true, nil
 }
@@ -339,7 +343,8 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		Version:     apiKeyAuthSnapshotVersion,
 		APIKeyID:    apiKey.ID,
 		UserID:      apiKey.UserID,
-		GroupID:     apiKey.GroupID,
+		GroupID:     cloneInt64Ptr(apiKey.GroupID),
+		GroupIDs:    apiKey.SelectedGroupIDs(),
 		Name:        apiKey.Name,
 		Status:      apiKey.Status,
 		IPWhitelist: apiKey.IPWhitelist,
@@ -451,7 +456,8 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 	apiKey := &APIKey{
 		ID:          snapshot.APIKeyID,
 		UserID:      snapshot.UserID,
-		GroupID:     snapshot.GroupID,
+		GroupID:     cloneInt64Ptr(snapshot.GroupID),
+		GroupIDs:    slices.Clone(snapshot.GroupIDs),
 		Key:         key,
 		Name:        snapshot.Name,
 		Status:      snapshot.Status,

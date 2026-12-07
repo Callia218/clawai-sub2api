@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
 import type { ApiKey } from '@/types'
@@ -103,7 +103,12 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
-      t: (key: string) => messages[key] ?? key,
+      t: (key: string, params?: { id?: number; name?: string }) => {
+        if (key === 'keys.groupById') return `Group #${params?.id}`
+        if (key === 'keys.makeGroupDefault') return `Make ${params?.name} default`
+        if (key === 'keys.removeGroup') return `Remove ${params?.name}`
+        return messages[key] ?? key
+      },
     }),
   }
 })
@@ -173,6 +178,7 @@ const DataTableStub = {
           <slot name="cell-id" :value="row.id" :row="row" />
         </div>
         <slot name="cell-name" :value="row.name" :row="row" />
+        <div data-test="key-groups"><slot name="cell-group" :row="row" /></div>
         <slot name="cell-actions" :row="row" />
         <div data-test="current-concurrency">
           <slot name="cell-current_concurrency" :value="row.current_concurrency" :row="row" />
@@ -223,8 +229,11 @@ const IconStub = {
   template: '<span data-test="icon">{{ name }}</span>',
 }
 
-const mountView = async () => {
+enableAutoUnmount(afterEach)
+
+const mountView = async (realTeleport = false) => {
   const wrapper = mount(KeysView, {
+    attachTo: realTeleport ? document.body : undefined,
     global: {
       stubs: {
         AppLayout: AppLayoutStub,
@@ -244,9 +253,9 @@ const mountView = async () => {
         UseKeyModal: true,
         BulkEditKeysModal: true,
         EndpointPopover: true,
-        GroupBadge: true,
+        GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
         GroupOptionItem: true,
-        Teleport: true,
+        Teleport: !realTeleport,
       },
     },
   })
@@ -261,7 +270,7 @@ const visibleColumnKeys = (wrapper: VueWrapper) =>
 const visibleColumnMeta = (wrapper: VueWrapper): Array<{ key: string; sortable: boolean }> =>
   JSON.parse(wrapper.get('[data-test="columns-meta"]').text())
 
-const getButtonByText = (wrapper: VueWrapper, text: string) => {
+const getButtonByText = (wrapper: VueWrapper | DOMWrapper<Element>, text: string) => {
   const button = wrapper.findAll('button').find((item) => item.text().includes(text))
   if (!button) {
     throw new Error(`Button not found: ${text}`)
@@ -573,8 +582,9 @@ describe('user KeysView column settings', () => {
       rate_multiplier: 1,
       subscription_type: 'standard',
     }))
-    const groupSelect = (wrapper: VueWrapper) => wrapper.findComponent('[data-tour="key-form-group"]')
-    const optionIds = (wrapper: VueWrapper) => groupSelect(wrapper).props('options').map((option: { value: number }) => option.value)
+    const groupSelect = (wrapper: VueWrapper) => wrapper.get('[data-tour="key-form-group"]')
+    const optionIds = (wrapper: VueWrapper) => groupSelect(wrapper).findAll<HTMLInputElement>('input[type="checkbox"]').map((option) => Number(option.element.value))
+    const selectGroup = (wrapper: VueWrapper, id: number) => groupSelect(wrapper).get(`input[type="checkbox"][value="${id}"]`).setValue(true)
     const chooseProvider = (wrapper: VueWrapper, value: string) => wrapper.get(`input[name="key-provider"][value="${value}"]`).setValue()
     const openCreate = async () => {
       const wrapper = await mountView()
@@ -599,22 +609,24 @@ describe('user KeysView column settings', () => {
       expect(wrapper.findAllComponents({ name: 'Select' })[0].props('options')).toHaveLength(14)
     })
 
-    it('clears the previous group on provider change and submits only the newly selected group', async () => {
+    it('creates an ordered selection across provider filters with an explicitly chosen default', async () => {
       const wrapper = await openCreate()
       await wrapper.get('[data-tour="key-form-name"]').setValue('My key')
-      await groupSelect(wrapper).vm.$emit('update:modelValue', 1)
-      await chooseProvider(wrapper, 'domestic')
-      expect(groupSelect(wrapper).props('modelValue')).toBeNull()
       await wrapper.get('#key-form').trigger('submit')
       expect(keysAPI.create).not.toHaveBeenCalled()
       expect(showError).toHaveBeenCalledWith('keys.groupRequired')
 
-      await groupSelect(wrapper).vm.$emit('update:modelValue', 5)
-      vi.mocked(keysAPI.create).mockResolvedValue({ ...createApiKey(), group_id: 5 })
+      await selectGroup(wrapper, 1)
+      await chooseProvider(wrapper, 'domestic')
+      await selectGroup(wrapper, 5)
+      await selectGroup(wrapper, 3)
+      expect(groupSelect(wrapper).get('ol').text()).toContain('Shared group 1')
+      await groupSelect(wrapper).get('button[aria-label="Make Shared group 5 default"]').trigger('click')
       await wrapper.get('#key-form').trigger('submit')
       await flushPromises()
       expect(keysAPI.create).toHaveBeenCalledOnce()
-      expect(vi.mocked(keysAPI.create).mock.calls[0].slice(0, 2)).toEqual(['My key', 5])
+      expect(vi.mocked(keysAPI.create).mock.calls[0].slice(0, 2)).toEqual(['My key', [5, 1, 3]])
+      wrapper.unmount()
     })
 
     it('defaults to a provider with available groups and disables empty categories', async () => {
@@ -646,15 +658,115 @@ describe('user KeysView column settings', () => {
     it('resets provider and group when reopening create, and preserves edit options', async () => {
       const wrapper = await openCreate()
       await chooseProvider(wrapper, 'domestic')
-      await groupSelect(wrapper).vm.$emit('update:modelValue', 5)
+      await selectGroup(wrapper, 5)
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
       expect(optionIds(wrapper)).toEqual([1])
-      expect(groupSelect(wrapper).props('modelValue')).toBeNull()
+      expect(groupSelect(wrapper).find('input:checked').exists()).toBe(false)
+      expect(groupSelect(wrapper).find('ol li').exists()).toBe(false)
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       await getButtonByText(wrapper, 'common.edit').trigger('click')
       expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(false)
       expect(optionIds(wrapper)).toHaveLength(12)
+    })
+  })
+
+  describe('ordered key groups', () => {
+    const available = [
+      { id: 8, name: 'First', platform: 'anthropic', description: 'Primary pool' },
+      { id: 4, name: 'Second', platform: 'openai', description: 'Low latency' },
+      { id: 6, name: 'Third', platform: 'openai', description: 'Batch pool' },
+    ]
+    const showKey = (key: Partial<ApiKey>) => {
+      listKeys.mockResolvedValue({ items: [{ ...createApiKey(), ...key }], total: 1, pages: 1 })
+    }
+    const openInline = async (wrapper: VueWrapper) => {
+      const trigger = wrapper.get('[data-test="key-groups"] button')
+      vi.spyOn(trigger.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 50, 180, 30))
+      await trigger.trigger('click')
+      await flushPromises()
+      return new DOMWrapper(document.body).get('[role="dialog"]')
+    }
+    beforeEach(() => getAvailableGroups.mockResolvedValue(available))
+
+    it('lists the saved groups in order using only available labels or an ID fallback', async () => {
+      showKey({ group_id: 91, group_ids: [91, 8, 4], group: { id: 91, name: 'Unavailable name' } as ApiKey['group'] })
+      const wrapper = await mountView()
+      const row = wrapper.get('[data-test="key-groups"]').text()
+      expect(row).toMatch(/Group #91.*First.*Second/s)
+      expect(row).not.toContain('Unavailable name')
+      wrapper.unmount()
+    })
+
+    it.each([
+      { group_id: 8, group_ids: [8, 91, 4] },
+      { group_id: null, group_ids: [] },
+      { group_id: null },
+    ])('does not write bindings when renaming a key with $group_ids', async (binding) => {
+      showKey(binding)
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      await wrapper.get('[data-tour="key-form-name"]').setValue('Renamed')
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+      expect(updateKey).toHaveBeenCalledWith(1, expect.objectContaining({ name: 'Renamed' }))
+      const [, payload] = updateKey.mock.calls[0]
+      expect(payload).not.toHaveProperty('group_id')
+      expect(payload).not.toHaveProperty('group_ids')
+      wrapper.unmount()
+    })
+
+    it('edits a legacy single-group key, promotes the next selection when the default is removed', async () => {
+      showKey({ group_id: 8 })
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      const picker = wrapper.get('[data-tour="key-form-group"]')
+      expect(picker.get<HTMLInputElement>('input[value="8"]').element.checked).toBe(true)
+      await picker.get('input[value="6"]').setValue(true)
+      await picker.get('input[value="4"]').setValue(true)
+      await picker.get('input[value="8"]').setValue(false)
+      await wrapper.get('#key-form').trigger('submit')
+      expect(updateKey).toHaveBeenCalledWith(1, expect.objectContaining({ group_id: 6, group_ids: [6, 4] }))
+      wrapper.unmount()
+    })
+
+    it('saves the whole inline draft only on Save, including filtered and unavailable selections', async () => {
+      showKey({ group_id: 8, group_ids: [8, 91, 6] })
+      const updated = { ...createApiKey(), group_id: 8, group_ids: [8, 91, 6, 4] }
+      updateKey.mockResolvedValue(updated)
+      const wrapper = await mountView(true)
+      const panel = await openInline(wrapper)
+      await panel.get('input[type="search"]').setValue('latency')
+      expect(panel.find('input[value="8"]').exists()).toBe(false)
+      await panel.get('input[value="4"]').setValue(true)
+      expect(panel.get('ol').text()).toMatch(/First.*Group #91.*Third.*Second/s)
+      expect(updateKey).not.toHaveBeenCalled()
+      await getButtonByText(panel, 'common.save').trigger('click')
+      expect(updateKey).toHaveBeenCalledWith(1, { group_id: 8, group_ids: [8, 91, 6, 4] })
+      await flushPromises()
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+      wrapper.unmount()
+    })
+
+    it('keeps a failed inline save visible and discards it on Cancel before reopening', async () => {
+      showKey({ group_id: 8, group_ids: [8, 6] })
+      updateKey.mockRejectedValueOnce(new Error('Selection not saved'))
+      const wrapper = await mountView(true)
+      const panel = await openInline(wrapper)
+      await panel.get('input[value="6"]').setValue(false)
+      await panel.get('input[value="4"]').setValue(true)
+      await getButtonByText(panel, 'common.save').trigger('click')
+      await flushPromises()
+      expect(panel.get('[role="alert"]').text()).toContain('Selection not saved')
+      expect(wrapper.get('[data-test="key-groups"] button').text()).toMatch(/First.*Third/s)
+      await getButtonByText(panel, 'common.cancel').trigger('click')
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+      const fresh = await openInline(wrapper)
+      expect(fresh.get<HTMLInputElement>('input[value="6"]').element.checked).toBe(true)
+      expect(fresh.get<HTMLInputElement>('input[value="4"]').element.checked).toBe(false)
+      expect(fresh.find('[role="alert"]').exists()).toBe(false)
+      expect(updateKey).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
     })
   })
 

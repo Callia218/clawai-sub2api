@@ -27,6 +27,7 @@ import (
 var (
 	ErrAPIKeyNotFound       = infraerrors.NotFound("API_KEY_NOT_FOUND", "api key not found")
 	ErrGroupNotAllowed      = infraerrors.Forbidden("GROUP_NOT_ALLOWED", "user is not allowed to bind this group")
+	ErrInvalidAPIKeyGroups  = infraerrors.BadRequest("INVALID_API_KEY_GROUPS", "group IDs must be unique positive integers and group_id must match the first selection")
 	ErrAPIKeyExists         = infraerrors.Conflict("API_KEY_EXISTS", "api key already exists")
 	ErrAPIKeyTooShort       = infraerrors.BadRequest("API_KEY_TOO_SHORT", "api key must be at least 16 characters")
 	ErrAPIKeyInvalidChars   = infraerrors.BadRequest("API_KEY_INVALID_CHARS", "api key can only contain letters, numbers, underscores, and hyphens")
@@ -68,7 +69,8 @@ type APIKeyUpdateFields struct {
 	Name      bool
 	Status    bool
 	Quota     bool
-	GroupID   bool
+	GroupID   bool // Legacy scalar replacement (drops all additional groups).
+	GroupIDs  bool // Replace complete ordered selection and its scalar default.
 	ExpiresAt bool
 	// QuotaUsed 仅供"重置配额用量"路径声明；常规计费走 IncrementQuotaUsed。
 	QuotaUsed bool
@@ -217,6 +219,7 @@ type APIKeyAuthCacheInvalidator interface {
 type CreateAPIKeyRequest struct {
 	Name        string   `json:"name"`
 	GroupID     *int64   `json:"group_id"`
+	GroupIDs    []int64  `json:"group_ids"`
 	CustomKey   *string  `json:"custom_key"`   // 可选的自定义key
 	IPWhitelist []string `json:"ip_whitelist"` // IP 白名单
 	IPBlacklist []string `json:"ip_blacklist"` // IP 黑名单
@@ -235,6 +238,7 @@ type CreateAPIKeyRequest struct {
 type UpdateAPIKeyRequest struct {
 	Name        *string   `json:"name"`
 	GroupID     *int64    `json:"group_id"`
+	GroupIDs    []int64   `json:"group_ids"` // nil: unchanged; a provided selection must be nonempty
 	Status      *string   `json:"status"`
 	IPWhitelist *[]string `json:"ip_whitelist"` // IP 白名单（nil 不修改，空数组清空）
 	IPBlacklist *[]string `json:"ip_blacklist"` // IP 黑名单（nil 不修改，空数组清空）
@@ -290,6 +294,9 @@ type RateLimitCacheInvalidator interface {
 
 type APIKeyService struct {
 	apiKeyRepo                APIKeyRepository
+	routingAccountRepo        AccountRepository
+	routingCompositeRepo      CompositeModelRouteRepository
+	routingChannelRepo        ChannelRepository
 	userRepo                  UserRepository
 	groupRepo                 GroupRepository
 	userSubRepo               UserSubscriptionRepository
@@ -484,11 +491,48 @@ func (s *APIKeyService) incrementAPIKeyErrorCount(ctx context.Context, userID in
 func (s *APIKeyService) canUserBindGroup(ctx context.Context, user *User, group *Group) bool {
 	// 订阅类型分组：需要有效订阅
 	if group.IsSubscriptionType() {
-		_, err := s.userSubRepo.GetActiveByUserIDAndGroupID(ctx, user.ID, group.ID)
-		return err == nil // 有有效订阅则允许
+		if s.userSubRepo == nil {
+			return false
+		}
+		sub, err := s.userSubRepo.GetActiveByUserIDAndGroupID(ctx, user.ID, group.ID)
+		return err == nil && activeKeySubscription(sub, user.ID, group.ID, time.Now())
 	}
 	// 标准类型分组：使用原有逻辑
 	return user.CanBindGroup(group.ID, group.IsExclusive)
+}
+
+func activeKeySubscription(sub *UserSubscription, userID, groupID int64, now time.Time) bool {
+	return sub != nil && sub.UserID == userID && sub.GroupID == groupID && sub.DeletedAt == nil &&
+		sub.Status == SubscriptionStatusActive && !sub.StartsAt.After(now) && sub.ExpiresAt.After(now)
+}
+
+// Resolve and authorize all requested groups before publishing any part of the
+// replacement. Only the first group's details belong on a management response.
+func (s *APIKeyService) checkedGroupSelection(ctx context.Context, user *User, defaultID *int64, ids []int64) (*APIKey, error) {
+	// The historical create-without-a-group remains valid. An explicit user
+	// selection must not turn a bound key into an ungrouped credential.
+	if ids != nil && len(ids) == 0 {
+		return nil, infraerrors.BadRequest("INVALID_API_KEY_GROUPS", "group_ids must contain at least one group")
+	}
+	selection := &APIKey{}
+	if err := selection.SetGroupSelection(defaultID, ids); err != nil {
+		return nil, err
+	}
+	for i, id := range selection.GroupIDs {
+		group, err := s.groupRepo.GetByIDLite(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("get group: %w", err)
+		}
+		if group == nil || group.ID != id || !group.IsActive() ||
+			(s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && !IsGroupBindableInSimpleMode(group)) ||
+			!s.canUserBindGroup(ctx, user, group) {
+			return nil, ErrGroupNotAllowed
+		}
+		if i == 0 {
+			selection.Group = group
+		}
+	}
+	return selection, nil
 }
 
 // Create 创建API Key
@@ -516,17 +560,9 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		}
 	}
 
-	// 验证分组权限（如果指定了分组）
-	if req.GroupID != nil {
-		group, err := s.groupRepo.GetByID(ctx, *req.GroupID)
-		if err != nil {
-			return nil, fmt.Errorf("get group: %w", err)
-		}
-
-		// 检查用户是否可以绑定该分组
-		if !s.canUserBindGroup(ctx, user, group) {
-			return nil, ErrGroupNotAllowed
-		}
+	selection, err := s.checkedGroupSelection(ctx, user, req.GroupID, req.GroupIDs)
+	if err != nil {
+		return nil, err
 	}
 
 	var key string
@@ -573,7 +609,9 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		UserID:      userID,
 		Key:         key,
 		Name:        html.EscapeString(req.Name),
-		GroupID:     req.GroupID,
+		GroupID:     selection.GroupID,
+		GroupIDs:    selection.GroupIDs,
+		Group:       selection.Group,
 		Status:      StatusActive,
 		IPWhitelist: req.IPWhitelist,
 		IPBlacklist: req.IPBlacklist,
@@ -833,24 +871,18 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		fields.Name = true
 	}
 
-	if req.GroupID != nil {
-		// 验证分组权限
+	if req.GroupID != nil || req.GroupIDs != nil {
 		user, err := s.userRepo.GetByID(ctx, userID)
 		if err != nil {
 			return nil, fmt.Errorf("get user: %w", err)
 		}
-
-		group, err := s.groupRepo.GetByID(ctx, *req.GroupID)
+		selection, err := s.checkedGroupSelection(ctx, user, req.GroupID, req.GroupIDs)
 		if err != nil {
-			return nil, fmt.Errorf("get group: %w", err)
+			return nil, err
 		}
-
-		if !s.canUserBindGroup(ctx, user, group) {
-			return nil, ErrGroupNotAllowed
-		}
-
-		apiKey.GroupID = req.GroupID
-		fields.GroupID = true
+		apiKey.GroupID, apiKey.GroupIDs, apiKey.Group = selection.GroupID, selection.GroupIDs, selection.Group
+		fields.GroupIDs = req.GroupIDs != nil
+		fields.GroupID = !fields.GroupIDs
 	}
 
 	if req.Status != nil {
@@ -1084,13 +1116,20 @@ func (s *APIKeyService) GetAvailableGroups(ctx context.Context, userID int64) ([
 
 	// 构建订阅分组 ID 集合
 	subscribedGroupIDs := make(map[int64]bool)
-	for _, sub := range activeSubscriptions {
-		subscribedGroupIDs[sub.GroupID] = true
+	now := time.Now()
+	for i := range activeSubscriptions {
+		sub := &activeSubscriptions[i]
+		if activeKeySubscription(sub, userID, sub.GroupID, now) {
+			subscribedGroupIDs[sub.GroupID] = true
+		}
 	}
 
 	// 过滤出用户有权限的分组
 	availableGroups := make([]Group, 0)
 	for _, group := range allGroups {
+		if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && !IsGroupBindableInSimpleMode(&group) {
+			continue
+		}
 		if s.canUserBindGroupInternal(user, &group, subscribedGroupIDs) {
 			availableGroups = append(availableGroups, group)
 		}

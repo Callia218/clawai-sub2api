@@ -3,15 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UserApiKeysModal from '../UserApiKeysModal.vue'
 import type { AdminUser } from '@/types'
 
-const { getKeys } = vi.hoisted(() => ({ getKeys: vi.fn() }))
+const { getKeys, getGroups, updateGroup } = vi.hoisted(() => ({ getKeys: vi.fn(), getGroups: vi.fn(), updateGroup: vi.fn() }))
 vi.mock('@/api/admin', () => ({ adminAPI: {
-  users: { getUserApiKeys: getKeys }, groups: { getAll: vi.fn().mockResolvedValue([]) },
+  users: { getUserApiKeys: getKeys }, groups: { getAll: getGroups }, apiKeys: { updateApiKeyGroup: updateGroup },
 } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn() }) }))
 vi.mock('@/utils/format', () => ({ formatDateTime: (value: string) => value }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 enableAutoUnmount(afterEach)
-beforeEach(() => { getKeys.mockReset(); vi.spyOn(console, 'error').mockImplementation(() => {}) })
+beforeEach(() => {
+  getKeys.mockReset(); getGroups.mockReset().mockResolvedValue([]); updateGroup.mockReset()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
 afterEach(() => vi.restoreAllMocks())
 function deferred() {
   let resolve!: (value: unknown) => void
@@ -26,7 +29,7 @@ async function open() {
     props: { show: false, user: user(1) },
     global: { stubs: {
       BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /></div>' },
-      GroupBadge: true, GroupOptionItem: true,
+      GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' }, GroupOptionItem: true, Teleport: true,
     } },
   })
   await wrapper.setProps({ show: true })
@@ -38,6 +41,23 @@ async function switchUser(wrapper: Awaited<ReturnType<typeof open>>) {
 }
 
 describe('user API key loading', () => {
+  it('shows all memberships and warns that the admin selector replaces them; None still explicitly unbinds', async () => {
+    const groups = [{ id: 5, name: 'First', platform: 'openai' }, { id: 7, name: 'Second', platform: 'anthropic' }]
+    const key = { ...keys(1, 'Example').items[0], group_id: 5, group: groups[0], group_ids: [5, 7] }
+    getKeys.mockResolvedValue({ items: [key] })
+    getGroups.mockResolvedValue(groups)
+    updateGroup.mockResolvedValue({ api_key: { ...key, group_id: null, group: null, group_ids: [] } })
+    const wrapper = await open(); await flushPromises()
+    const trigger = wrapper.get('button')
+    expect(trigger.text()).toMatch(/First.*Second/s)
+    vi.spyOn(trigger.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 50, 180, 30))
+    await trigger.trigger('click'); await flushPromises()
+    expect(wrapper.text()).toContain('keys.adminGroupReplacementHint')
+    expect(updateGroup).not.toHaveBeenCalled()
+    await wrapper.findAll('button').find((button) => button.text() === 'admin.users.none')!.trigger('click')
+    expect(updateGroup).toHaveBeenCalledWith(1, null)
+  })
+
   it('does not display the previous user keys when the next load fails', async () => {
     getKeys.mockResolvedValueOnce(keys(1, 'first-user-key')).mockRejectedValueOnce(new Error('unavailable'))
     const wrapper = await open(); await flushPromises()
