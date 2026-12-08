@@ -38,12 +38,15 @@
           <p class="rl-hero-footnote">{{ t('referenceLanding.hero.footnote') }}</p>
         </div>
 
+        <div class="rl-hero-showcase" data-reveal data-reveal-order="1">
+          <AiWorkflowDemo />
+        </div>
       </section>
 
       <section id="capabilities" class="rl-section rl-container ref-capabilities" aria-labelledby="features-title">
         <div class="rl-section-heading" data-reveal><h2 id="features-title">{{ t('referenceLanding.atlas.featuresTitle', { siteName }) }}</h2></div>
         <div class="rl-features ref-deck" :class="{ 'rl-features--two': !modelPlazaEnabled }" data-reveal>
-          <router-link v-for="feature in features" :key="feature.id" :to="feature.to" :data-testid="feature.id + '-feature'" class="ref-card" :class="'ref-card--' + feature.id">
+          <router-link v-for="feature in features" :key="feature.id" :to="feature.to" :data-testid="feature.id + '-feature'" class="ref-card" :class="'ref-card--' + feature.id" @pointermove="trackSpotlight">
             <div class="ref-card-face">
               <div aria-hidden="true" class="ref-card-art"><span class="ref-card-icon"><Icon :name="feature.icon" size="lg" /></span><span class="ref-card-paper"><i /><i /></span></div>
               <h3>{{ feature.title }}</h3><p>{{ feature.description }}</p>
@@ -52,14 +55,6 @@
           </router-link>
         </div>
       </section>
-
-      <div class="rl-container ref-demo-wrap">
-        <details id="motion-preview" class="ref-demo" :open="$route.hash === '#motion-preview' || undefined" @toggle="togglePreview">
-          <summary><span>{{ t('referenceLanding.preview.title') }}</span><Icon name="chevronDown" size="sm" aria-hidden="true" /></summary>
-          <LandingLoadPreview v-if="previewOpen" />
-        </details>
-        <router-link class="rl-text-link ref-guide-link" to="/motion-guide">{{ t('referenceLanding.preview.guide') }} <Icon name="arrowRight" size="sm" aria-hidden="true" /></router-link>
-      </div>
 
       <section id="use-cases" class="rl-section rl-container rl-challenges" aria-labelledby="challenges-title">
         <div class="rl-section-heading" data-reveal><h2 id="challenges-title">{{ t('referenceLanding.challenges.title') }} <span>{{ t('referenceLanding.challenges.accent') }}</span></h2><p>{{ t('referenceLanding.challenges.description') }}</p></div>
@@ -118,7 +113,6 @@ $env:MODEL_ID='YOUR_MODEL_ID'</code></pre></details></div>
       </section>
       <div id="stories" class="rl-container ref-stories"><LandingStoryMarquee :site-name="siteName" /></div>
     </main>
-    <LandingSectionDock :items="dockItems" :label="t('referenceLanding.atlas.shortcuts')" />
 
     <footer class="rl-footer"><div class="rl-container"><div class="rl-footer-top"><div><router-link to="/" class="rl-brand"><PublicBrandLogo :src="siteLogo || '/logo.svg'" /><span>{{ siteName }}</span></router-link><p>{{ t('referenceLanding.footer.note') }}</p></div><nav :aria-label="t('glass.home.footerExplore')"><a href="#connection">{{ t('referenceLanding.nav.connection') }}</a><a href="#quota">{{ t('referenceLanding.nav.quota') }}</a><a v-if="docUrl" :href="docUrl" target="_blank" rel="noopener noreferrer">{{ t('glass.nav.docs') }}</a></nav><div class="rl-footer-contact"><span>{{ t('referenceLanding.footer.help') }}</span><a href="mailto:9768379@gmail.com">9768379@gmail.com</a></div></div><div class="rl-footer-bottom"><span>&copy; {{ currentYear }} {{ siteName }}</span><p>{{ t('referenceLanding.footer.legal') }}</p><a href="#home-main">{{ t('glass.nav.backTop') }}<Icon name="arrowUp" size="sm" aria-hidden="true" /></a></div></div></footer>
     <p class="rl-sr-only" role="status" aria-live="polite" aria-atomic="true">{{ copyStatus }}</p>
@@ -126,14 +120,14 @@ $env:MODEL_ID='YOUR_MODEL_ID'</code></pre></details></div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore } from '@/stores'
 import Icon from '@/components/icons/Icon.vue'
+import AiWorkflowDemo from '@/components/public/AiWorkflowDemo.vue'
 import PublicBackdrop from '@/components/public/PublicBackdrop.vue'
 import LandingStoryMarquee from '@/components/public/LandingStoryMarquee.vue'
 import LandingStepGuide from '@/components/public/LandingStepGuide.vue'
-import LandingSectionDock from '@/components/public/LandingSectionDock.vue'
 import PublicBrandLogo from '@/components/common/PublicBrandLogo.vue'
 import PublicLocaleSwitcher from '@/components/public/PublicLocaleSwitcher.vue'
 import { useClipboard } from '@/composables/useClipboard'
@@ -150,9 +144,6 @@ const appStore = useAppStore()
 const { copyToClipboard } = useClipboard()
 const { isDark, toggleTheme } = useTheme()
 const landingRoot = ref<HTMLElement | null>(null)
-const previewOpen = ref(false)
-const LandingLoadPreview = defineAsyncComponent(() => import('./LandingLoadPreview.vue'))
-function togglePreview(event: Event) { previewOpen.value = (event.currentTarget as HTMLDetailsElement).open }
 useLandingMotion(landingRoot)
 const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
 const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
@@ -173,16 +164,6 @@ const apiBaseUrl = computed(() => {
 const currentYear = new Date().getFullYear()
 function protectedPath(path: string) { return isAuthenticated.value ? path : `/login?redirect=${encodeURIComponent(path)}` }
 const navigation = computed(() => ['capabilities', 'quota', 'connection', 'questions'].map((id, index) => ({ id, label: t(`referenceLanding.nav.${['features', 'quota', 'connection', 'questions'][index]}`) })))
-const dockItems = computed(() => ([
-  { id: 'home-main', icon: 'home', label: t('referenceLanding.atlas.home') },
-  { id: 'capabilities', icon: 'grid', label: t('referenceLanding.nav.features') },
-  { id: 'use-cases', icon: 'cube', label: t('referenceLanding.atlas.cases') },
-  { id: 'quota', icon: 'creditCard', label: t('referenceLanding.nav.quota') },
-  { id: 'connection', icon: 'terminal', label: t('referenceLanding.nav.connection') },
-  { id: 'quick-start', icon: 'link', label: t('referenceLanding.atlas.start') },
-  { id: 'questions', icon: 'book', label: t('referenceLanding.nav.questions') },
-  { id: 'stories', icon: 'chat', label: t('referenceLanding.atlas.stories') },
-] as const))
 const features = computed(() => ([
   { id: 'model', icon: 'cube', to: modelPlazaPath.value, title: t('referenceLanding.features.modelTitle'), description: t('referenceLanding.features.modelDescription'), action: modelPlazaLinkLabel.value },
   { id: 'keys', icon: 'key', to: protectedPath('/keys'), title: t('referenceLanding.features.keyTitle'), description: t('referenceLanding.features.keyDescription'), action: t('glass.home.keysAction') },

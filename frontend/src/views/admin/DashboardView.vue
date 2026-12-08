@@ -7,10 +7,66 @@
       </div>
 
       <template v-else-if="stats">
+        <!-- Focal Hero Strip (Code XR 焦距梯度风格) -->
+        <section class="dash-hero">
+          <div class="dash-hero__main">
+            <div class="dash-hero__copy">
+              <span class="dash-hero__badge">
+                <span class="dash-hero__dot" aria-hidden="true" />
+                {{ t('admin.dashboard.performance') }} · {{ formatTokens(stats.rpm) }} RPM / {{ formatTokens(stats.tpm) }} TPM
+              </span>
+              <div class="dash-hero__kpis">
+                <div>
+                  <span class="dash-hero__label">{{ t('admin.dashboard.todayRequests') }}</span>
+                  <strong class="dash-hero__value ui-num">{{ formatNumber(stats.today_requests) }}</strong>
+                </div>
+                <div>
+                  <span class="dash-hero__label">{{ t('admin.dashboard.todayTokens') }}</span>
+                  <strong class="dash-hero__value ui-num">{{ formatTokens(stats.today_tokens) }}</strong>
+                </div>
+                <div>
+                  <span class="dash-hero__label">{{ t('admin.dashboard.avgResponse') }}</span>
+                  <strong class="dash-hero__value ui-num">{{ formatDuration(stats.average_duration_ms) }}</strong>
+                </div>
+              </div>
+              <div class="dash-hero__actions">
+                <button type="button" class="dash-hero__btn dash-hero__btn--primary" @click="router.push('/admin/accounts')">
+                  {{ t('nav.accounts') }}
+                  <Icon name="arrowRight" size="xs" />
+                </button>
+                <button type="button" class="dash-hero__btn dash-hero__btn--ghost" @click="router.push('/admin/channels')">
+                  {{ t('nav.channels') }}
+                </button>
+                <button type="button" class="dash-hero__btn dash-hero__btn--ghost" @click="router.push('/admin/settings')">
+                  {{ t('nav.settings') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="dash-hero__ring-wrap" :aria-label="t('admin.dashboard.accounts')">
+              <svg class="dash-hero__ring" viewBox="0 0 84 84" aria-hidden="true">
+                <circle class="dash-hero__ring-track" cx="42" cy="42" r="34" />
+                <circle
+                  class="dash-hero__ring-fill"
+                  cx="42"
+                  cy="42"
+                  r="34"
+                  :stroke-dasharray="213.6"
+                  :stroke-dashoffset="213.6 * (1 - accountHealthRatio)"
+                />
+              </svg>
+              <div class="dash-hero__ring-text">
+                <span class="ui-num">{{ Math.round(accountHealthRatio * 100) }}%</span>
+                <small>{{ t('common.active') }}</small>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Row 1: Core Stats -->
         <div class="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))] [overflow-wrap:anywhere]">
           <!-- Total API Keys -->
-          <div class="card p-4">
+          <div class="card card-hover p-4">
             <div class="flex items-center gap-3">
               <div class="rounded-lg bg-blue-100 p-2 dark:bg-blue-900/30">
                 <Icon name="key" size="md" class="text-blue-600 dark:text-blue-400" :stroke-width="2" />
@@ -398,6 +454,11 @@ const appStore = useAppStore()
 const router = useRouter()
 const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const stats = ref<DashboardStats | null>(null)
+const accountHealthRatio = computed(() => {
+  const total = stats.value?.total_accounts ?? 0
+  if (total <= 0) return 1
+  return Math.min(1, Math.max(0, (stats.value?.normal_accounts ?? 0) / total))
+})
 const loading = ref(false)
 const chartsLoading = ref(false)
 const userTrendLoading = ref(false)
@@ -774,4 +835,160 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.dash-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--ui-r-2xl, 24px);
+  padding: 22px 24px;
+  color: #ffffff;
+  background: linear-gradient(128deg, #0f766e 0%, #0369a1 54%, #4338ca 100%);
+  box-shadow:
+    inset 1px 1px 1px rgb(255 255 255 / 0.38),
+    inset 0 -1px 1px rgb(0 0 0 / 0.14),
+    0 20px 44px -22px rgb(13 148 136 / 0.58);
+}
+
+.dash-hero__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.dash-hero__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  flex: 1 1 360px;
+}
+
+.dash-hero__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 0.16);
+  border: 1px solid rgb(255 255 255 / 0.24);
+  backdrop-filter: blur(8px);
+}
+
+.dash-hero__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6ee7b7;
+  box-shadow: 0 0 8px #6ee7b7;
+}
+
+.dash-hero__kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 32px;
+}
+
+.dash-hero__label {
+  display: block;
+  font-size: 11px;
+  color: rgb(255 255 255 / 0.76);
+}
+
+.dash-hero__value {
+  display: block;
+  margin-top: 2px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.dash-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dash-hero__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 150ms var(--ui-ease-out), background-color 150ms ease;
+}
+
+.dash-hero__btn:active {
+  transform: scale(0.97);
+}
+
+.dash-hero__btn--primary {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 6px 16px -6px rgb(15 23 42 / 0.35);
+}
+
+.dash-hero__btn--ghost {
+  background: rgb(255 255 255 / 0.16);
+  color: #ffffff;
+  border: 1px solid rgb(255 255 255 / 0.24);
+}
+.dash-hero__btn--ghost:hover {
+  background: rgb(255 255 255 / 0.24);
+}
+
+.dash-hero__ring-wrap {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.dash-hero__ring {
+  width: 92px;
+  height: 92px;
+  transform: rotate(-90deg);
+}
+
+.dash-hero__ring-track {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.2);
+  stroke-width: 7;
+}
+
+.dash-hero__ring-fill {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 450ms var(--ui-ease-out);
+}
+
+.dash-hero__ring-text {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+
+.dash-hero__ring-text span {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.dash-hero__ring-text small {
+  font-size: 10px;
+  color: rgb(255 255 255 / 0.78);
+}
 </style>

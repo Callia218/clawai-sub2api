@@ -20,6 +20,8 @@ export default {
     tryAgain: 'Please try again',
     update: 'Update',
     confirm: 'Confirm',
+    holdToConfirm: 'Hold to confirm',
+    holdingToConfirm: 'Keep holding...',
     reset: 'Reset',
     search: 'Search',
     filter: 'Filter',

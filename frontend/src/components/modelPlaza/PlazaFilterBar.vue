@@ -10,7 +10,7 @@
           v-for="p in ['all', ...platforms]"
           :key="`platform-${p}`"
           type="button"
-          class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
+          class="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition duration-150 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
           :class="p === 'all' ? chipClass(platform === 'all') : platform === p ? 'chip-tinted-active' : 'chip-tinted'"
           :style="p === 'all' ? undefined : { '--chip-accent': platformAccentColor(p) }"
           :disabled="p !== 'all' && !platformEnabled(p)"
@@ -30,7 +30,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class="rounded-lg px-3 py-1.5 text-sm font-medium transition"
+          class="rounded-xl px-3 py-1.5 text-sm font-medium transition duration-150 enabled:active:scale-[0.97]"
           :class="chipClass(groupId === 'all')"
           @click="$emit('update:groupId', 'all')"
         >
@@ -40,7 +40,7 @@
           v-for="g in groups"
           :key="`group-${g.id}`"
           type="button"
-          class="rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
+          class="rounded-xl px-3 py-1.5 text-sm font-medium transition duration-150 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
           :class="groupId === g.id ? 'chip-tinted-active' : 'chip-tinted'"
           :style="{ '--chip-accent': platformAccentColor(g.platform) }"
           :disabled="!groupEnabled(g)"
@@ -59,7 +59,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class="rounded-lg px-3 py-1.5 text-sm font-medium transition"
+          class="rounded-xl px-3 py-1.5 text-sm font-medium transition duration-150 enabled:active:scale-[0.97]"
           :class="chipClass(rate === 'all')"
           @click="$emit('update:rate', 'all')"
         >
@@ -69,7 +69,7 @@
           v-for="r in rates"
           :key="`rate-${r}`"
           type="button"
-          class="rounded-lg px-3 py-1.5 font-mono text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
+          class="rounded-xl px-3 py-1.5 font-mono text-sm font-medium transition duration-150 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
           :class="chipClass(rate === r)"
           :disabled="!rateEnabled(r)"
           @click="$emit('update:rate', r)"
@@ -171,12 +171,34 @@ function rateEnabled(r: number): boolean {
 
 function chipClass(active: boolean): string {
   return active
-    ? 'bg-gradient-to-r from-primary-500 to-primary-600 text-white shadow-sm shadow-primary-500/30'
-    : 'bg-white text-gray-600 ring-1 ring-inset ring-gray-200 enabled:hover:bg-gray-50 enabled:hover:text-gray-900 enabled:hover:ring-gray-300 dark:bg-dark-800/60 dark:text-dark-300 dark:ring-dark-700 dark:enabled:hover:bg-dark-800 dark:enabled:hover:text-white'
+    ? 'chip-glass-active text-white'
+    : 'chip-glass text-gray-700 dark:text-dark-200'
 }
 </script>
 
 <style scoped>
+.chip-glass {
+  background-color: rgb(var(--ui-glass-rgb, 255 255 255) / calc(var(--ui-glass-alpha, 0.52) + 0.08));
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-line, rgb(15 23 42 / 0.09)),
+    inset 0 1px 1px var(--ui-edge-inner, rgb(255 255 255 / 0.72));
+}
+
+.chip-glass:not(:disabled):hover {
+  background-color: rgb(var(--ui-glass-rgb, 255 255 255) / calc(var(--ui-glass-alpha, 0.52) + 0.22));
+  box-shadow:
+    inset 0 0 0 1px var(--ui-line-strong, rgb(15 23 42 / 0.16)),
+    inset 0 1px 1.5px var(--ui-edge-strong, rgb(255 255 255 / 0.85));
+}
+
+.chip-glass-active {
+  background-image: var(--ui-arc, linear-gradient(118deg, #0d9488 0%, #0284c7 50%, #4f46e5 100%));
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.42),
+    0 6px 16px -8px rgb(13 148 136 / 0.55);
+}
 /* 平台/分组 chip 的配色统一从 --chip-accent(平台主色)派生,新增平台无需扩展样式。
    激活态与非激活态在模板上互斥挂载,避免选择器优先级互相覆盖。 */
 .chip-tinted {

@@ -29,7 +29,7 @@
           </div>
 
           <!-- Body -->
-          <div ref="modalBodyRef" class="modal-body">
+          <div ref="modalBodyRef" class="modal-body ui-scroll">
             <slot></slot>
           </div>
 
@@ -50,6 +50,7 @@ let dialogIdCounter = 0
 <script setup lang="ts">
 import { computed, watch, onMounted, onUnmounted, ref, nextTick } from 'vue'
 import Icon from '@/components/icons/Icon.vue'
+import { useAutoHideScroll } from '@/composables/useAutoHideScroll'
 import { useDialogLayer } from '@/composables/useDialogLayer'
 
 // 生成唯一ID以避免多个对话框时ID冲突
@@ -58,6 +59,7 @@ const dialogId = `modal-title-${++dialogIdCounter}`
 // 焦点管理
 const dialogRef = ref<HTMLElement | null>(null)
 const modalBodyRef = ref<HTMLElement | null>(null)
+useAutoHideScroll(modalBodyRef)
 let previousActiveElement: HTMLElement | null = null
 
 type DialogWidth = 'narrow' | 'normal' | 'wide' | 'extra-wide' | 'full'

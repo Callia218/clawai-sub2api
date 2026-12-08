@@ -61,12 +61,12 @@ function observeSteps() {
 }
 onMounted(() => {
   observeSteps()
-  wideMotion.addEventListener('change', observeSteps)
+  wideMotion?.addEventListener?.('change', observeSteps)
   window.addEventListener('resize', observeSteps)
 })
 onBeforeUnmount(() => {
   observer?.disconnect()
-  wideMotion.removeEventListener('change', observeSteps)
+  wideMotion?.removeEventListener?.('change', observeSteps)
   window.removeEventListener('resize', observeSteps)
 })
 </script>

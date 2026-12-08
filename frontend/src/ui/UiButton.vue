@@ -8,18 +8,22 @@
       `ui-btn--${size}`,
       {
         'ui-btn--block': block,
-        'ui-btn--icon': iconOnly,
+        'ui-btn--icon': iconOnly || loading || success,
         'is-loading': loading,
+        'is-success': success,
       },
     ]"
     @click="onClick"
   >
     <span v-if="loading" class="ui-btn__spinner" aria-hidden="true" />
+    <svg v-else-if="success" class="ui-btn__check" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="M4.5 10.5l3.5 3.5 7.5-7.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
     <span v-else-if="$slots.leading" class="ui-btn__slot">
       <slot name="leading" />
     </span>
-    <span v-if="!iconOnly" class="ui-btn__label"><slot /></span>
-    <span v-if="$slots.trailing" class="ui-btn__slot">
+    <span v-if="!iconOnly && !loading && !success" class="ui-btn__label"><slot /></span>
+    <span v-if="$slots.trailing && !loading && !success" class="ui-btn__slot">
       <slot name="trailing" />
     </span>
   </button>
@@ -33,6 +37,7 @@ withDefaults(
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
     loading?: boolean
+    success?: boolean
     block?: boolean
     iconOnly?: boolean
   }>(),
@@ -42,6 +47,7 @@ withDefaults(
     type: 'button',
     disabled: false,
     loading: false,
+    success: false,
     block: false,
     iconOnly: false,
   }
@@ -71,11 +77,43 @@ function onClick(ev: MouseEvent) {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition:
+    width 280ms var(--ui-ease-in-out),
     background-color var(--ui-dur-fast) var(--ui-ease-out),
     box-shadow var(--ui-dur-fast) var(--ui-ease-out),
     transform var(--ui-dur-fast) var(--ui-ease-out),
     color var(--ui-dur-fast) var(--ui-ease-out),
     opacity var(--ui-dur-fast) var(--ui-ease-out);
+}
+
+.ui-btn.is-loading,
+.ui-btn.is-success {
+  border-radius: var(--ui-r-pill);
+}
+
+.ui-btn.is-success {
+  color: #fff;
+  background-image: none;
+  background-color: var(--ui-success);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.35),
+    0 8px 20px -10px rgb(5 150 105 / 0.65);
+}
+
+.ui-btn__check {
+  width: 16px;
+  height: 16px;
+  animation: ui-btn-pop 280ms var(--ui-ease-spring);
+}
+
+@keyframes ui-btn-pop {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 .ui-btn:active:not(:disabled) {

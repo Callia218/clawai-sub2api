@@ -30,21 +30,25 @@
 .driver-popover.theme-tour-popover {
   position: fixed !important;
   z-index: 100000000 !important;
-  background-color: #ffffff !important;
-  border: 1px solid #e5e7eb !important;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04) !important;
-  border-radius: 12px !important;
+  background-color: rgb(var(--ui-glass-strong-rgb, 255 255 255) / calc(var(--ui-glass-strong-alpha, 0.72) + 0.18)) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
+  backdrop-filter: blur(28px) saturate(170%) !important;
+  border: 1px solid var(--ui-line, #e5e7eb) !important;
+  box-shadow:
+    inset 1px 1px 1px var(--ui-edge-strong, rgba(255, 255, 255, 0.75)),
+    var(--ui-shadow-4, 0 24px 48px -12px rgba(15, 23, 42, 0.28)) !important;
+  border-radius: 18px !important;
   padding: 0 !important;
   max-width: min(440px, 90vw) !important; /* Responsive on small screens */
-  color: #1f2937 !important;
-  font-family: ui-sans-serif, system-ui, sans-serif !important;
+  color: var(--ui-text, #1f2937) !important;
+  font-family: var(--ui-font, ui-sans-serif, system-ui, sans-serif) !important;
   overflow: hidden !important;
 }
 
 .dark .driver-popover.theme-tour-popover {
-  background-color: #1e293b !important;
-  border-color: #334155 !important;
-  color: #f3f4f6 !important;
+  background-color: rgb(var(--ui-glass-strong-rgb, 13 20 36) / calc(var(--ui-glass-strong-alpha, 0.64) + 0.24)) !important;
+  border-color: var(--ui-line, #334155) !important;
+  color: var(--ui-text, #f3f4f6) !important;
 }
 
 /* 3. Header Area */
@@ -105,13 +109,13 @@
   align-items: center !important;
   justify-content: space-between !important; /* Push Left and Right apart */
   padding: 16px 24px !important;
-  background-color: #f9fafb !important;
-  border-top: 1px solid #f3f4f6 !important;
+  background-color: rgb(var(--ui-glass-soft-rgb, 255 255 255) / 0.35) !important;
+  border-top: 1px solid var(--ui-line, #f3f4f6) !important;
   margin: 0 !important;
 }
 .dark .theme-tour-popover .driver-popover-footer {
-  background-color: #0f172a !important;
-  border-top-color: #1e293b !important;
+  background-color: rgb(var(--ui-glass-soft-rgb, 11 17 31) / 0.38) !important;
+  border-top-color: var(--ui-line, #1e293b) !important;
 }
 
 /* Left Container: Progress + Shortcuts */

@@ -22,12 +22,14 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAppStore, useAuthStore, useOnboardingStore } from '@/stores'
 import { useOnboardingTour } from '@/composables/useOnboardingTour'
+import { useAutoHideScroll } from '@/composables/useAutoHideScroll'
 import ShellBackdrop from './ShellBackdrop.vue'
 import ShellRail from './ShellRail.vue'
 import ShellTopbar from './ShellTopbar.vue'
 
 const route = useRoute()
 const viewportRef = ref<HTMLElement | null>(null)
+useAutoHideScroll(viewportRef)
 
 // 内层滚动容器不会触发 router 的 scrollBehavior（那只管 window），
 // 所以换页后必须自己把内容区拉回顶部，否则新页面会停在上一页的滚动位置。

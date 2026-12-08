@@ -201,28 +201,44 @@ html[data-theme='dark'] .ui-glass--strong::after {
 }
 
 /* ------------------------------------------------------------------ 滚动条 */
+/* 默认静置隐藏；滚动中（.is-scrolling）或直接拖动滑块时柔和浮现。
+ * 注意：绝不在无 @supports 的情况下给 Chromium 写 scrollbar-color，
+ * 否则 Chrome 121+ 会忽略 ::-webkit-scrollbar 并回退到带上下箭头的系统条。 */
 .ui-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ui-line-strong) transparent;
   overscroll-behavior: contain;
 }
 .ui-scroll::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 .ui-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 .ui-scroll::-webkit-scrollbar-thumb {
-  background-color: var(--ui-line-strong);
+  background-color: transparent;
   border-radius: var(--ui-r-pill);
-  border: 2px solid transparent;
+  border: 1px solid transparent;
   background-clip: content-box;
+  transition: background-color 0.24s ease;
 }
-.ui-scroll::-webkit-scrollbar-thumb:hover {
+.ui-scroll.is-scrolling::-webkit-scrollbar-thumb {
+  background-color: var(--ui-line-strong);
+}
+.ui-scroll::-webkit-scrollbar-thumb:hover,
+.ui-scroll::-webkit-scrollbar-thumb:active {
   background-color: var(--ui-text-faint);
-  background-clip: content-box;
 }
+
+@supports (-moz-appearance: none) {
+  .ui-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .ui-scroll.is-scrolling {
+    scrollbar-color: var(--ui-line-strong) transparent;
+  }
+}
+
 .ui-no-scrollbar {
   scrollbar-width: none;
 }

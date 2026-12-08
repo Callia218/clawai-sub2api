@@ -20,6 +20,8 @@ export default {
     tryAgain: '请重试',
     update: '更新',
     confirm: '确认',
+    holdToConfirm: '按住确认',
+    holdingToConfirm: '请继续按住...',
     reset: '重置',
     search: '搜索',
     filter: '筛选',

@@ -33,9 +33,7 @@ const routes: RouteRecordRaw[] = [
   // ==================== Public Routes ====================
   {
     path: '/motion-guide',
-    name: 'MotionGuide',
-    component: () => import('@/views/public/MotionGuideView.vue'),
-    meta: { requiresAuth: false, title: 'Motion guide', titleKey: 'referenceLanding.preview.guide' }
+    redirect: '/home'
   },
   {
     path: '/home',

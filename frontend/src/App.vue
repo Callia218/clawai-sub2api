@@ -11,6 +11,7 @@ import { getSetupStatus } from '@/api/setup'
 import { updateFavicon } from '@/utils/branding'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
+import { installGlobalAutoHideScroll } from '@/composables/useAutoHideScroll'
 
 const router = useRouter()
 const route = useRoute()
@@ -134,12 +135,17 @@ router.afterEach(() => {
   }
 })
 
+let stopGlobalAutoHideScroll: (() => void) | null = null
+
 onBeforeUnmount(() => {
+  stopGlobalAutoHideScroll?.()
+  stopGlobalAutoHideScroll = null
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('admin-compliance-required', onAdminComplianceRequired)
 })
 
 onMounted(async () => {
+  stopGlobalAutoHideScroll = installGlobalAutoHideScroll()
   window.addEventListener('admin-compliance-required', onAdminComplianceRequired)
 
   // Check if setup is needed

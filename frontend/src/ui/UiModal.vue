@@ -25,7 +25,7 @@
             </button>
           </header>
 
-          <div class="ui-modal__body ui-scroll">
+          <div ref="bodyRef" class="ui-modal__body ui-scroll">
             <slot />
           </div>
 
@@ -39,7 +39,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { useAutoHideScroll } from '@/composables/useAutoHideScroll'
 import { useDialogLayer } from '@/composables/useDialogLayer'
 
 const props = withDefaults(
@@ -61,6 +62,8 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ (e: 'update:open', v: boolean): void }>()
+const bodyRef = ref<HTMLElement | null>(null)
+useAutoHideScroll(bodyRef)
 const { layer, isTopmost } = useDialogLayer(() => props.open)
 
 function close() {

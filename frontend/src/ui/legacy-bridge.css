@@ -161,6 +161,16 @@
   box-shadow: 0 0 0 3px var(--ui-accent-ring);
 }
 
+.btn:active:not(:disabled):not(:focus-visible) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled):not(:focus-visible) {
+    transform: none;
+  }
+}
+
 .btn-primary {
   color: var(--ui-accent-contrast);
   background-image: var(--ui-arc);
