@@ -28,6 +28,18 @@ func TestMultiGroupModelsNeverFallsBackToPrimaryCatalogOnLookupFailure(t *testin
 	require.NotContains(t, rec.Body.String(), "gpt-")
 }
 
+type multiModelsKeys struct {
+	service.APIKeyRepository
+	key service.APIKey
+}
+
+func (repo multiModelsKeys) GetByID(_ context.Context, id int64) (*service.APIKey, error) {
+	if repo.key.ID != id {
+		return nil, service.ErrAPIKeyNotFound
+	}
+	return &repo.key, nil
+}
+
 type multiModelsUsers struct{ service.UserRepository }
 
 func (multiModelsUsers) GetByID(context.Context, int64) (*service.User, error) {
@@ -67,8 +79,8 @@ func TestMultiGroupModelsUnionRetrievalAndRevocation(t *testing.T) {
 		7: {{ID: 70, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true}},
 		8: {{ID: 80, Platform: service.PlatformGemini, Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true}},
 	}}
-	h := &GatewayHandler{apiKeyService: service.ProvideAPIKeyService(nil, multiModelsUsers{}, groups, multiModelsSubs{}, nil, nil, nil, nil, nil, accounts, nil, multiModelsChannels{})}
-	key := &service.APIKey{ID: 1, UserID: 11, GroupID: &primary, Group: groups.rows[7], GroupIDs: []int64{7, 8}, Key: "never-serialize-this-key"}
+	key := &service.APIKey{ID: 1, UserID: 11, GroupID: &primary, Group: groups.rows[7], GroupIDs: []int64{7, 8}, Key: "never-serialize-this-key", Status: service.StatusActive}
+	h := &GatewayHandler{apiKeyService: service.ProvideAPIKeyService(multiModelsKeys{key: *key}, multiModelsUsers{}, groups, multiModelsSubs{}, nil, nil, nil, nil, nil, accounts, nil, multiModelsChannels{})}
 	req := func(model string) *httptest.ResponseRecorder {
 		res := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(res)

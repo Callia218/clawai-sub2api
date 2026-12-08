@@ -386,7 +386,8 @@ func TestPrimaryBoundResourceCreateClassification(t *testing.T) {
 // alone would keep honouring a removed extra group until invalidation lands.
 func TestMultiGroupRoutingRejectsStaleCachedSelection(t *testing.T) {
 	s, key, _, _, _, _ := routingTestService()
-	live := s.apiKeyRepo.(*routingTestKeys)
+	live, ok := s.apiKeyRepo.(*routingTestKeys)
+	require.True(t, ok)
 	live.rows[100].GroupIDs = []int64{7} // collapsed to one group behind the cache
 
 	got, err := s.SelectRequestGroup(context.Background(), key, "gpt-6.2-astra", "/v1/responses")
