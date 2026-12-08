@@ -27,6 +27,14 @@
       scrollbar-width: thin;
       scrollbar-color: transparent transparent;
     }
+
+    .is-scrolling {
+      scrollbar-color: rgba(100, 116, 139, 0.55) transparent;
+    }
+
+    .dark .is-scrolling {
+      scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+    }
   }
 
   ::-webkit-scrollbar {
@@ -40,6 +48,10 @@
   ::-webkit-scrollbar-thumb {
     @apply rounded-full bg-transparent;
     transition: background-color 0.24s ease;
+  }
+
+  .is-scrolling::-webkit-scrollbar-thumb {
+    @apply bg-gray-400/55 dark:bg-dark-500/65;
   }
 
   ::-webkit-scrollbar-thumb:hover,

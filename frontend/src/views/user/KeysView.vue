@@ -122,11 +122,11 @@
               </code>
               <button
                 @click="copyToClipboard(value, row.id)"
-                class="rounded-lg p-1 transition-colors hover:bg-gray-100 dark:hover:bg-dark-700"
+                class="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-medium transition-all duration-200 active:scale-95"
                 :class="
                   copiedKeyId === row.id
-                    ? 'text-green-500'
-                    : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
+                    ? 'bg-emerald-500/12 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400'
+                    : 'text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300'
                 "
                 :title="copiedKeyId === row.id ? t('keys.copied') : t('keys.copyToClipboard')"
               >
@@ -137,6 +137,7 @@
                   :stroke-width="2"
                 />
                 <Icon v-else name="clipboard" size="sm" />
+                <span v-if="copiedKeyId === row.id">{{ t('keys.copied') }}</span>
               </button>
             </div>
           </template>
@@ -1050,6 +1051,7 @@
       :confirm-text="t('common.delete')"
       :cancel-text="t('common.cancel')"
       :danger="true"
+      :hold-to-confirm="true"
       @confirm="handleDelete"
       @cancel="showDeleteDialog = false"
     />
@@ -1582,8 +1584,10 @@ const copyToClipboard = async (text: string, keyId: number) => {
   if (success) {
     copiedKeyId.value = keyId
     setTimeout(() => {
-      copiedKeyId.value = null
-    }, 800)
+      if (copiedKeyId.value === keyId) {
+        copiedKeyId.value = null
+      }
+    }, 1500)
   }
 }
 
