@@ -60,10 +60,14 @@ func serviceTierCostRank(tier string) (rank int, known bool) {
 	}
 }
 
-// ResolveOpenAIServiceTierBilling applies the same conservative billing policy
-// to every credential type: an explicit lower response tier lowers the charge.
-// Missing or unknown response tiers retain the final outbound request tier.
-func ResolveOpenAIServiceTierBilling(_ *Account, requested, observed string) ServiceTierBillingResolution {
+func ResolveOpenAIServiceTierBilling(account *Account, requested, observed string) ServiceTierBillingResolution {
+	if account.IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled() && normalizeBillingServiceTier(observed) == "default" {
+		return ServiceTierBillingResolution{
+			Requested: normalizeBillingServiceTier(requested),
+			Observed:  normalizeBillingServiceTier(observed),
+			Billing:   normalizeBillingServiceTier(requested),
+		}
+	}
 	return ResolveBillingServiceTier(requested, observed)
 }
 

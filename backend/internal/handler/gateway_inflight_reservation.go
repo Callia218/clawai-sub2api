@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"unsafe"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -15,12 +16,71 @@ type inflightReservationEstimator interface {
 
 // requestMaxOutputTokens 从请求体中提取输出 token 上限（兼容 Anthropic / OpenAI Chat / Responses / Gemini）。
 func requestMaxOutputTokens(body []byte) int {
-	maxTokens := 0
-	for _, path := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens", "generationConfig.maxOutputTokens", "generation_config.max_output_tokens"} {
-		if v := gjson.GetBytes(body, path); v.Exists() && v.Type == gjson.Number && v.Int() > 0 {
-			if int(v.Int()) > maxTokens {
-				maxTokens = int(v.Int())
+	if len(body) == 0 {
+		return 0
+	}
+	const (
+		maxTokensBit uint8 = 1 << iota
+		maxCompletionTokensBit
+		maxOutputTokensBit
+		genConfigCamelBit
+		genConfigSnakeBit
+		allMaxTokenBits = maxTokensBit | maxCompletionTokensBit | maxOutputTokensBit | genConfigCamelBit | genConfigSnakeBit
+	)
+	var seen uint8
+	var vals [5]int
+	root := gjson.Parse(unsafe.String(unsafe.SliceData(body), len(body)))
+	if !root.IsObject() {
+		return 0
+	}
+	root.ForEach(func(key, value gjson.Result) bool {
+		switch key.Str {
+		case "max_tokens":
+			if seen&maxTokensBit == 0 {
+				seen |= maxTokensBit
+				if value.Type == gjson.Number && value.Int() > 0 {
+					vals[0] = int(value.Int())
+				}
 			}
+		case "max_completion_tokens":
+			if seen&maxCompletionTokensBit == 0 {
+				seen |= maxCompletionTokensBit
+				if value.Type == gjson.Number && value.Int() > 0 {
+					vals[1] = int(value.Int())
+				}
+			}
+		case "max_output_tokens":
+			if seen&maxOutputTokensBit == 0 {
+				seen |= maxOutputTokensBit
+				if value.Type == gjson.Number && value.Int() > 0 {
+					vals[2] = int(value.Int())
+				}
+			}
+		case "generationConfig":
+			if seen&genConfigCamelBit == 0 {
+				if v := value.Get("maxOutputTokens"); v.Exists() {
+					seen |= genConfigCamelBit
+					if v.Type == gjson.Number && v.Int() > 0 {
+						vals[3] = int(v.Int())
+					}
+				}
+			}
+		case "generation_config":
+			if seen&genConfigSnakeBit == 0 {
+				if v := value.Get("max_output_tokens"); v.Exists() {
+					seen |= genConfigSnakeBit
+					if v.Type == gjson.Number && v.Int() > 0 {
+						vals[4] = int(v.Int())
+					}
+				}
+			}
+		}
+		return seen != allMaxTokenBits
+	})
+	maxTokens := 0
+	for _, value := range vals {
+		if value > maxTokens {
+			maxTokens = value
 		}
 	}
 	return maxTokens

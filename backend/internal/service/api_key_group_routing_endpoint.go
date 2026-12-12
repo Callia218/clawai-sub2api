@@ -34,7 +34,7 @@ func newRequestGroupEndpoint(raw string) requestGroupEndpoint {
 		p = strings.TrimPrefix(p, "/backend-api/codex")
 	}
 	ep.path = p
-	ep.discovery = ep.list || (strings.HasPrefix(p, "/models/") && !strings.Contains(p, ":"))
+	ep.discovery = ep.list || (strings.HasPrefix(p, "/models/") && (!ep.nativeGemini || !strings.Contains(p, ":")))
 	ep.statefulCreate = primaryBoundResourceCreate(p)
 	return ep
 }
@@ -102,6 +102,8 @@ func (ep requestGroupEndpoint) admitsModel(g *Group, platform, model string) boo
 		return g.AllowImageGeneration && (platform == PlatformOpenAI || platform == PlatformGrok)
 	case ep.path == "/videos" || strings.HasPrefix(ep.path, "/videos/") || ep.path == "/realtime" || ep.path == "/tts" || ep.path == "/stt" || ep.path == "/web_search" || ep.path == "/x_search" || strings.HasPrefix(ep.path, "/custom-voices"):
 		return platform == PlatformGrok
+	case ep.path == "/responses/input_tokens":
+		return !g.ClaudeCodeOnly && domain.UsesOpenAIGateway(platform)
 	case ep.path == "/chat/completions" || ep.path == "/responses" || strings.HasPrefix(ep.path, "/responses/"):
 		return !g.ClaudeCodeOnly
 	default:

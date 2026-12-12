@@ -21,9 +21,8 @@ type requestGroupCatalog struct {
 }
 
 type requestAccountCatalog struct {
-	account     Account
-	public      map[string]struct{}
-	exactClaims map[string]string
+	account Account
+	public  map[string]struct{}
 }
 
 func concreteCatalogID(id string) bool {
@@ -36,7 +35,7 @@ func concreteCatalogID(id string) bool {
 // allowlist entry), but cannot manufacture names from caller-controlled input.
 func newRequestAccountCatalog(g *Group, a Account) requestAccountCatalog {
 	a.PrepareSharedSnapshot() // GetModelMapping memoizes on Account; use a request-local value.
-	r := requestAccountCatalog{account: a, public: map[string]struct{}{}, exactClaims: stringMappingFromRaw(a.Credentials["model_mapping"])}
+	r := requestAccountCatalog{account: a, public: map[string]struct{}{}}
 	mapping := a.GetModelMapping()
 	passthrough := a.IsOpenAIPassthroughEnabled() && !a.IsOpenAIPassthroughModelFilterEnabled()
 	if passthrough {
@@ -44,7 +43,11 @@ func newRequestAccountCatalog(g *Group, a Account) requestAccountCatalog {
 	}
 	source := map[string]struct{}{}
 	snapshot := a.GetUpstreamModelMetadataSnapshot()
-	if snapshot != nil {
+	if a.IsOllamaCloud() && len(mapping) == 0 {
+		for _, id := range a.GetOllamaCloudOutboundModels() {
+			source[id] = struct{}{}
+		}
+	} else if snapshot != nil {
 		for id := range snapshot.Models {
 			source[id] = struct{}{}
 		}
@@ -261,7 +264,7 @@ func (item *requestGroupCatalog) matches(model string, ep requestGroupEndpoint) 
 		}
 	}
 	if item.group.Platform != PlatformComposite {
-		return item.matchesTarget(model, item.group.Platform, ep)
+		return item.matchesTarget(model, item.group.Platform, ep, CompositeClaimNone)
 	}
 	// Discovery includes endpoint-scoped exact routes, but only if they have
 	// a target account that can actually serve the rewritten model.
@@ -282,22 +285,32 @@ func (item *requestGroupCatalog) matchesComposite(model string, ep requestGroupE
 		if target == "" {
 			target = model
 		}
-		return item.matchesTarget(target, route.TargetPlatform, ep)
+		return item.matchesTarget(target, route.TargetPlatform, ep, CompositeClaimNone)
 	}
-	platform := ""
-	for _, a := range item.accounts {
-		if strings.TrimSpace(a.exactClaims[model]) == "" {
+	strongest := CompositeClaimNone
+	platforms := make(map[string]struct{})
+	for index := range item.accounts {
+		account := &item.accounts[index].account
+		strength := CompositeAccountClaimStrength(account, model)
+		if strength == CompositeClaimNone || strength < strongest {
 			continue
 		}
-		if platform != "" && platform != a.account.Platform {
-			return false
+		if strength > strongest {
+			clear(platforms)
+			strongest = strength
 		}
-		platform = a.account.Platform
+		platforms[account.Platform] = struct{}{}
 	}
-	if platform == "" {
-		platform, _ = DetectModelPlatform(model)
+	if strongest == CompositeClaimNone {
+		platform, _ := DetectModelPlatform(model)
+		return domain.IsCompositeMemberPlatform(platform) && item.matchesTarget(model, platform, ep, CompositeClaimNone)
 	}
-	return domain.IsCompositeMemberPlatform(platform) && item.matchesTarget(model, platform, ep)
+	for platform := range platforms {
+		if item.matchesTarget(model, platform, ep, strongest) {
+			return true
+		}
+	}
+	return false
 }
 
 func canonicalRequestGroupModel(platform, id string) string {
@@ -317,7 +330,7 @@ func canonicalRequestGroupModel(platform, id string) string {
 	}
 }
 
-func (item *requestGroupCatalog) matchesTarget(forward, platform string, ep requestGroupEndpoint) bool {
+func (item *requestGroupCatalog) matchesTarget(forward, platform string, ep requestGroupEndpoint, required CompositeClaimStrength) bool {
 	g := item.group
 	if !ep.admitsModel(g, platform, forward) {
 		return false
@@ -337,6 +350,9 @@ func (item *requestGroupCatalog) matchesTarget(forward, platform string, ep requ
 	for i := range item.accounts {
 		r := &item.accounts[i]
 		a := &r.account
+		if required != CompositeClaimNone && (a.Platform != platform || CompositeAccountClaimStrength(a, forward) < required) {
+			continue
+		}
 		if a.Platform != platform {
 			if a.Platform != PlatformAntigravity || !a.IsMixedSchedulingEnabled() || (platform != PlatformGemini && platform != PlatformAnthropic) || (platform == PlatformGemini) != isAntigravityGeminiModel(model) {
 				continue

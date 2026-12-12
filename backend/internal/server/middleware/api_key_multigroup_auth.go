@@ -53,7 +53,7 @@ func resolveRequestAPIKey(c *gin.Context, key *service.APIKey, svc requestGroupS
 		case http.MethodGet:
 			if strings.HasSuffix(c.FullPath(), "/realtime") {
 				model = strings.TrimSpace(c.Query("model"))
-			} else if (endpoint == "/v1/models" || endpoint == "/models") && c.Query("client_version") != "" {
+			} else if (endpoint == "/v1/models" || endpoint == "/models") && IsCodexModelsRequest(c) {
 				// Codex expects its primary group's detailed client manifest, not
 				// the generic union returned by the public model-list endpoint.
 				endpoint = "/backend-api/codex/models"
@@ -89,6 +89,10 @@ func resolveRequestAPIKey(c *gin.Context, key *service.APIKey, svc requestGroupS
 	return selected, true
 }
 
+func IsCodexModelsRequest(c *gin.Context) bool {
+	return c.Query("format") == "codex" || c.Query("client_version") != ""
+}
+
 // isMultiGroupDiscovery reports the generic model-list endpoint of a key whose
 // catalogue is the union of several groups. The single-group balance and
 // subscription gate must not run there: it is chosen from one arbitrary group
@@ -101,7 +105,7 @@ func isMultiGroupDiscovery(c *gin.Context, apiKey *service.APIKey) bool {
 	if c == nil || c.Request == nil || apiKey == nil || len(apiKey.GroupIDs) <= 1 {
 		return false
 	}
-	if c.Request.Method != http.MethodGet || c.Query("client_version") != "" {
+	if c.Request.Method != http.MethodGet || IsCodexModelsRequest(c) {
 		return false
 	}
 	switch c.Request.URL.Path {
