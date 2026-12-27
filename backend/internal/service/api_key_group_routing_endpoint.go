@@ -89,7 +89,7 @@ func (ep requestGroupEndpoint) admitsModel(g *Group, platform, model string) boo
 		return true
 	}
 	if ep.path == "/systemone" || platform == PlatformTypeSafe {
-		return ep.path == "/systemone" && platform == PlatformTypeSafe
+		return ep.path == "/systemone" && PlatformSupportsSystemOne(platform)
 	}
 	switch {
 	case ep.path == "/messages" || ep.path == "/messages/count_tokens":

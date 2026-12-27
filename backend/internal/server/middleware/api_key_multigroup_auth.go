@@ -32,7 +32,7 @@ func resolveRequestAPIKey(c *gin.Context, key *service.APIKey, svc requestGroupS
 
 	model := groupModelAllowlistModelFromParams(c)
 	endpoint := c.Request.URL.Path
-	if model == "" {
+	if model == "" && !isStagedFilesUploadRoute(c) {
 		switch c.Request.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch:
 			if c.Request.Body != nil && c.Request.Body != http.NoBody {

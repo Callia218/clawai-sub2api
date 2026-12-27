@@ -6,6 +6,8 @@ overrides:
   "source-map-js@<1.2.2": ">=1.2.2"
   "follow-redirects@<1.16.2": ">=1.16.2"
   "decode-uri-component@<0.5.1": ">=0.5.1"
+  "parse5@<8.1.1": ">=8.1.1"
+  "es-toolkit@<1.53.1": "^1.53.1"
   "minimatch@<4": "3.1.4"
   "minimatch@>=9 <10": "^11.0.8"
   "minimatch@>=11 <11.0.8": "^11.0.8"
@@ -22,7 +24,8 @@ overrides:
   "lodash@<4.17.24": "^4.17.24"
   "ws@>=8 <9": "^8.23.0"
   "js-yaml@>=4 <5": "^4.3.2"
-  "postcss-selector-parser@>=6 <7": "^6.1.5"
+  "postcss-selector-parser@>=6 <7": "^6.1.6"
+  "semver@>=7 <7.8.6": "^7.8.6"
   "browserslist@<4.28.7": "^4.28.7"
   "baseline-browser-mapping@<2.11.0": "^2.11.0"
 
